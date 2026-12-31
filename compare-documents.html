@@ -124,15 +124,16 @@ body.split-view .page { padding-bottom: 16px; }
 
 .stage { margin-top: 18px; }
 
-.spinner-panel {
+.busy {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 14px;
-  padding: 26px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: var(--shadow);
+  justify-content: center;
+  gap: 16px;
+  height: 100%;
+  min-height: 58vh;
+  padding: 24px;
+  text-align: center;
 }
 .spinner {
   width: 22px; height: 22px;
@@ -143,7 +144,7 @@ body.split-view .page { padding-bottom: 16px; }
   flex: none;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
-.spinner-text { font-size: 14.5px; color: var(--ink-muted); }
+.busy-text { font-size: 14.5px; color: var(--ink-muted); }
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation-duration: 2400ms; }
 }
@@ -498,9 +499,8 @@ select {
 select:hover { border-color: var(--accent); }
 </style>
 <style>
-.spinner-panel.is-error { border-color: var(--delete-edge); }
-.spinner-panel.is-error .spinner { display: none; }
-.spinner-panel.is-error .spinner-text { color: var(--delete-ink); }
+.busy.is-error .spinner { display: none; }
+.busy.is-error .busy-text { color: var(--delete-ink); }
 </style>
 
 <div class="page">
@@ -515,6 +515,13 @@ select:hover { border-color: var(--accent); }
         <polyline points="14 3 14 8 19 8"></polyline>
       </svg>
     </label>
+  </template>
+
+  <template id="busyIndicator">
+    <div class="busy" role="status" aria-live="polite">
+      <div class="spinner"></div>
+      <div class="busy-text"></div>
+    </div>
   </template>
 
   <div class="stage" id="stage">
@@ -559,11 +566,6 @@ select:hover { border-color: var(--accent); }
           </select>
         </span>
       </div>
-    </div>
-
-    <div class="spinner-panel is-hidden" id="spinnerPanel" role="status" aria-live="polite">
-      <div class="spinner"></div>
-      <div class="spinner-text" id="spinnerText">Working…</div>
     </div>
 
     <section class="report" id="reportPanel" aria-live="polite">
@@ -5479,8 +5481,6 @@ function countWords(text) {
 
 const elements = {
   stage: document.getElementById('stage'),
-  spinnerPanel: document.getElementById('spinnerPanel'),
-  spinnerText: document.getElementById('spinnerText'),
   reportPanel: document.getElementById('reportPanel'),
   unified: document.getElementById('unified'),
   diffOutput: document.getElementById('diffOutput'),
@@ -5490,6 +5490,7 @@ const elements = {
   paneOldName: document.getElementById('paneOldName'),
   paneNewName: document.getElementById('paneNewName'),
   placeholderTemplate: document.getElementById('panePlaceholder'),
+  busyTemplate: document.getElementById('busyIndicator'),
 };
 
 const filePickers = {
@@ -5512,6 +5513,8 @@ const filePickers = {
 const EMPTY_PICKER_LABEL = 'Select or drop a file';
 
 let comparisonIsRendered = false;
+
+let lastRenderedViewIsSplit = null;
 
 const documentState = { old: null, new: null };
 
@@ -5575,19 +5578,32 @@ sensitivityControl.addEventListener('change', () => {
   writeUrlState();
 });
 
-function showSpinner(message) {
-  elements.spinnerPanel.classList.remove('is-hidden', 'is-error');
-  elements.spinnerText.textContent = message;
+function buildBusyIndicator(message, failed) {
+  const indicator = elements.busyTemplate.content.firstElementChild.cloneNode(true);
+  indicator.classList.toggle('is-error', failed);
+  indicator.querySelector('.busy-text').textContent = message;
+  return indicator;
 }
 
-function hideSpinner() {
-  elements.spinnerPanel.classList.add('is-hidden');
+function fillActiveContainersWith(buildContent) {
+  for (const container of activeContainers()) container.replaceChildren(buildContent());
+}
+
+function showBusyIndicator(message) {
+  const splitView = currentViewIsSplit();
+  document.body.classList.toggle('split-view', splitView);
+  elements.panes.classList.toggle('is-hidden', !splitView);
+  elements.unified.classList.toggle('is-hidden', splitView);
+  elements.panes.classList.add('is-picking');
+  fillActiveContainersWith(() => buildBusyIndicator(message, false));
+}
+
+function setBusyMessage(message) {
+  for (const text of document.querySelectorAll('.busy-text')) text.textContent = message;
 }
 
 function showError(message) {
-  elements.spinnerPanel.classList.remove('is-hidden');
-  elements.spinnerPanel.classList.add('is-error');
-  elements.spinnerText.textContent = message;
+  fillActiveContainersWith(() => buildBusyIndicator(message, true));
 }
 
 function nextPaint() {
@@ -5927,6 +5943,11 @@ function restoreReadingAnchor(anchor) {
   window.scrollBy({ top: Math.round(rectangle.top - desiredViewportY), behavior: 'auto' });
 }
 
+function restorePageOffset(offset) {
+  const maximum = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  window.scrollTo({ top: Math.min(offset, maximum), behavior: 'auto' });
+}
+
 function activeContainers() {
   return currentViewIsSplit() ? [elements.paneOld, elements.paneNew] : [elements.diffOutput];
 }
@@ -5981,8 +6002,10 @@ async function compareWhenReady() {
   const newWords = documentState.new.words;
   const readingAnchor = captureReadingAnchor();
   const splitView = currentViewIsSplit();
+  const switchedToUnified = lastRenderedViewIsSplit === true && !splitView;
+  const pageOffsetBeforeRender = window.scrollY;
 
-  showSpinner('Comparing ' + oldWords.toLocaleString() + ' words against ' + newWords.toLocaleString() + '…');
+  showBusyIndicator('Comparing ' + oldWords.toLocaleString() + ' words against ' + newWords.toLocaleString() + '…');
   await nextPaint();
 
   try {
@@ -6006,7 +6029,7 @@ async function compareWhenReady() {
     const forwardMarkup = everythingIsUnchanged ? null : runDiff(documentState.old.text, documentState.new.text);
     const reverseMarkup = splitView && !everythingIsUnchanged ? runDiff(documentState.new.text, documentState.old.text) : null;
 
-    elements.spinnerText.textContent = 'Rendering…';
+    setBusyMessage('Rendering…');
     await nextPaint();
 
     document.body.classList.toggle('split-view', splitView);
@@ -6046,13 +6069,14 @@ async function compareWhenReady() {
       }
     }
 
-    hideSpinner();
     comparisonIsRendered = true;
     if (splitView) {
       buildPaneLinePairs();
       positionScrollSyncIndicator();
     }
-    restoreReadingAnchor(readingAnchor);
+    lastRenderedViewIsSplit = splitView;
+    if (switchedToUnified) restorePageOffset(pageOffsetBeforeRender);
+    else restoreReadingAnchor(readingAnchor);
     writeUrlState();
   } catch (error) {
     showPickerState();

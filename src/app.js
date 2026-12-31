@@ -290,8 +290,6 @@ function countWords(text) {
 
 const elements = {
   stage: document.getElementById('stage'),
-  spinnerPanel: document.getElementById('spinnerPanel'),
-  spinnerText: document.getElementById('spinnerText'),
   reportPanel: document.getElementById('reportPanel'),
   unified: document.getElementById('unified'),
   diffOutput: document.getElementById('diffOutput'),
@@ -301,6 +299,7 @@ const elements = {
   paneOldName: document.getElementById('paneOldName'),
   paneNewName: document.getElementById('paneNewName'),
   placeholderTemplate: document.getElementById('panePlaceholder'),
+  busyTemplate: document.getElementById('busyIndicator'),
 };
 
 const filePickers = {
@@ -323,6 +322,8 @@ const filePickers = {
 const EMPTY_PICKER_LABEL = 'Select or drop a file';
 
 let comparisonIsRendered = false;
+
+let lastRenderedViewIsSplit = null;
 
 const documentState = { old: null, new: null };
 
@@ -386,19 +387,32 @@ sensitivityControl.addEventListener('change', () => {
   writeUrlState();
 });
 
-function showSpinner(message) {
-  elements.spinnerPanel.classList.remove('is-hidden', 'is-error');
-  elements.spinnerText.textContent = message;
+function buildBusyIndicator(message, failed) {
+  const indicator = elements.busyTemplate.content.firstElementChild.cloneNode(true);
+  indicator.classList.toggle('is-error', failed);
+  indicator.querySelector('.busy-text').textContent = message;
+  return indicator;
 }
 
-function hideSpinner() {
-  elements.spinnerPanel.classList.add('is-hidden');
+function fillActiveContainersWith(buildContent) {
+  for (const container of activeContainers()) container.replaceChildren(buildContent());
+}
+
+function showBusyIndicator(message) {
+  const splitView = currentViewIsSplit();
+  document.body.classList.toggle('split-view', splitView);
+  elements.panes.classList.toggle('is-hidden', !splitView);
+  elements.unified.classList.toggle('is-hidden', splitView);
+  elements.panes.classList.add('is-picking');
+  fillActiveContainersWith(() => buildBusyIndicator(message, false));
+}
+
+function setBusyMessage(message) {
+  for (const text of document.querySelectorAll('.busy-text')) text.textContent = message;
 }
 
 function showError(message) {
-  elements.spinnerPanel.classList.remove('is-hidden');
-  elements.spinnerPanel.classList.add('is-error');
-  elements.spinnerText.textContent = message;
+  fillActiveContainersWith(() => buildBusyIndicator(message, true));
 }
 
 function nextPaint() {
@@ -738,6 +752,11 @@ function restoreReadingAnchor(anchor) {
   window.scrollBy({ top: Math.round(rectangle.top - desiredViewportY), behavior: 'auto' });
 }
 
+function restorePageOffset(offset) {
+  const maximum = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  window.scrollTo({ top: Math.min(offset, maximum), behavior: 'auto' });
+}
+
 function activeContainers() {
   return currentViewIsSplit() ? [elements.paneOld, elements.paneNew] : [elements.diffOutput];
 }
@@ -792,8 +811,10 @@ async function compareWhenReady() {
   const newWords = documentState.new.words;
   const readingAnchor = captureReadingAnchor();
   const splitView = currentViewIsSplit();
+  const switchedToUnified = lastRenderedViewIsSplit === true && !splitView;
+  const pageOffsetBeforeRender = window.scrollY;
 
-  showSpinner('Comparing ' + oldWords.toLocaleString() + ' words against ' + newWords.toLocaleString() + '…');
+  showBusyIndicator('Comparing ' + oldWords.toLocaleString() + ' words against ' + newWords.toLocaleString() + '…');
   await nextPaint();
 
   try {
@@ -817,7 +838,7 @@ async function compareWhenReady() {
     const forwardMarkup = everythingIsUnchanged ? null : runDiff(documentState.old.text, documentState.new.text);
     const reverseMarkup = splitView && !everythingIsUnchanged ? runDiff(documentState.new.text, documentState.old.text) : null;
 
-    elements.spinnerText.textContent = 'Rendering…';
+    setBusyMessage('Rendering…');
     await nextPaint();
 
     document.body.classList.toggle('split-view', splitView);
@@ -857,13 +878,14 @@ async function compareWhenReady() {
       }
     }
 
-    hideSpinner();
     comparisonIsRendered = true;
     if (splitView) {
       buildPaneLinePairs();
       positionScrollSyncIndicator();
     }
-    restoreReadingAnchor(readingAnchor);
+    lastRenderedViewIsSplit = splitView;
+    if (switchedToUnified) restorePageOffset(pageOffsetBeforeRender);
+    else restoreReadingAnchor(readingAnchor);
     writeUrlState();
   } catch (error) {
     showPickerState();

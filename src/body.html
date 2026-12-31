@@ -12,6 +12,13 @@
     </label>
   </template>
 
+  <template id="busyIndicator">
+    <div class="busy" role="status" aria-live="polite">
+      <div class="spinner"></div>
+      <div class="busy-text"></div>
+    </div>
+  </template>
+
   <div class="stage" id="stage">
     <div class="toolbar">
       <div class="legend">
@@ -54,11 +61,6 @@
           </select>
         </span>
       </div>
-    </div>
-
-    <div class="spinner-panel is-hidden" id="spinnerPanel" role="status" aria-live="polite">
-      <div class="spinner"></div>
-      <div class="spinner-text" id="spinnerText">Working…</div>
     </div>
 
     <section class="report" id="reportPanel" aria-live="polite">
