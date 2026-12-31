@@ -221,7 +221,7 @@ body.split-view .page { padding-bottom: 16px; }
 .layout { margin-top: 24px; min-width: 0; }
 
 .document { min-width: 0; }
-#diffOutput { max-width: 1400px; }
+#diffOutput { max-width: 1400px; margin: 0 auto; }
 .panes {
   position: relative;
   display: grid;
@@ -521,8 +521,8 @@ select:hover { border-color: var(--accent); }
         <div class="controls">
           <span class="control-field">view
             <span class="segmented" id="settingView" role="radiogroup" aria-label="Layout">
-              <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="inline">unified</button>
-              <button type="button" class="segment" role="radio" aria-checked="false" data-value="split">side by side</button>
+              <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="split">side by side</button>
+              <button type="button" class="segment" role="radio" aria-checked="false" data-value="inline">unified</button>
             </span>
           </span>
           <span class="control-field">show
@@ -533,8 +533,8 @@ select:hover { border-color: var(--accent); }
           </span>
           <span class="control-field">unchanged text
             <span class="segmented" id="settingUnchanged" role="radiogroup" aria-label="Unchanged text">
-              <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="normal">normal</button>
-              <button type="button" class="segment" role="radio" aria-checked="false" data-value="dim">dimmed</button>
+              <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="dim">dimmed</button>
+              <button type="button" class="segment" role="radio" aria-checked="false" data-value="normal">normal</button>
             </span>
           </span>
           <span class="control-field">detail
