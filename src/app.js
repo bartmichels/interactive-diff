@@ -290,6 +290,7 @@ function countWords(text) {
 
 const elements = {
   stage: document.getElementById('stage'),
+  toolbar: document.querySelector('.toolbar'),
   reportPanel: document.getElementById('reportPanel'),
   unified: document.getElementById('unified'),
   diffOutput: document.getElementById('diffOutput'),
@@ -322,8 +323,6 @@ const filePickers = {
 const EMPTY_PICKER_LABEL = 'Select or drop a file';
 
 let comparisonIsRendered = false;
-
-let lastRenderedViewIsSplit = null;
 
 const documentState = { old: null, new: null };
 
@@ -404,6 +403,7 @@ function showBusyIndicator(message) {
   elements.panes.classList.toggle('is-hidden', !splitView);
   elements.unified.classList.toggle('is-hidden', splitView);
   elements.panes.classList.add('is-picking');
+  elements.diffOutput.classList.remove('is-picking');
   fillActiveContainersWith(() => buildBusyIndicator(message, false));
 }
 
@@ -412,6 +412,7 @@ function setBusyMessage(message) {
 }
 
 function showError(message) {
+  elements.diffOutput.classList.remove('is-picking');
   fillActiveContainersWith(() => buildBusyIndicator(message, true));
 }
 
@@ -467,6 +468,7 @@ function buildUnchangedDocument(text) {
 
 function showPickerState() {
   comparisonIsRendered = false;
+  revealChrome();
   const splitView = currentViewIsSplit();
   document.body.classList.toggle('split-view', splitView);
   elements.panes.classList.toggle('is-hidden', !splitView);
@@ -475,6 +477,7 @@ function showPickerState() {
   if (!splitView) {
     elements.paneOld.replaceChildren();
     elements.paneNew.replaceChildren();
+    elements.diffOutput.classList.add('is-picking');
     const pickers = document.createElement('div');
     pickers.className = 'unified-pickers';
     for (const role of ['old', 'new']) {
@@ -646,8 +649,6 @@ function annotateCounterpartMoves(container, minimumWords, canonicalEntries) {
   }
 }
 
-const READING_ANCHOR_OFFSET = 140;
-
 function caretAtPoint(x, y) {
   if (typeof document.caretRangeFromPoint === 'function') {
     const range = document.caretRangeFromPoint(x, y);
@@ -699,24 +700,33 @@ function renderedNewSideContainer() {
   return null;
 }
 
+function firstPositionAtOrAfterCaret(positions, caret) {
+  const exact = positions.findIndex((position) => position.node === caret.node && position.offset >= caret.offset);
+  if (exact !== -1) return exact;
+  for (let index = 0; index < positions.length; index += 1) {
+    if (index > 0 && positions[index].node === positions[index - 1].node) continue;
+    const relation = caret.node.compareDocumentPosition(positions[index].node);
+    if ((relation & Node.DOCUMENT_POSITION_FOLLOWING) !== 0) return index;
+  }
+  return -1;
+}
+
 function captureReadingAnchor() {
   const container = renderedNewSideContainer();
   if (container === null) return null;
   const containerRectangle = container.getBoundingClientRect();
-  const insidePane = container === elements.paneNew;
-  const anchorY = insidePane
-    ? containerRectangle.top + 24
-    : Math.min(Math.max(READING_ANCHOR_OFFSET, containerRectangle.top + 6), window.innerHeight - 10);
+  const paddingTop = Number.parseFloat(window.getComputedStyle(container).paddingTop) || 0;
+  const anchorY = containerRectangle.top + paddingTop + 10;
   if (anchorY < 0 || anchorY > window.innerHeight) return null;
   const caret = caretAtPoint(containerRectangle.left + containerRectangle.width / 2, anchorY);
   if (caret === null || caret.node.nodeType !== Node.TEXT_NODE) return null;
   if (!container.contains(caret.node)) return null;
   const { normalized, positions } = collectTextPositions(container);
-  const index = positions.findIndex((position) => position.node === caret.node && position.offset >= caret.offset);
+  const index = firstPositionAtOrAfterCaret(positions, caret);
   if (index === -1) return null;
   const phrase = normalized.slice(index, index + 90).trim();
   if (phrase.length < 12) return null;
-  return { phrase, offsetFromTop: anchorY - (insidePane ? containerRectangle.top : 0) };
+  return { phrase, offsetFromTop: anchorY - containerRectangle.top };
 }
 
 function locatePhrase(container, phrase) {
@@ -742,19 +752,9 @@ function restoreReadingAnchor(anchor) {
   const range = locatePhrase(container, anchor.phrase);
   if (range === null) return;
   const rectangle = range.getBoundingClientRect();
-  if (container === elements.paneNew) {
-    const containerRectangle = container.getBoundingClientRect();
-    const offsetInsidePane = Math.min(Math.max(16, anchor.offsetFromTop), container.clientHeight * 0.6);
-    container.scrollTop += Math.round(rectangle.top - (containerRectangle.top + offsetInsidePane));
-    return;
-  }
-  const desiredViewportY = Math.max(READING_ANCHOR_OFFSET, Math.min(anchor.offsetFromTop, window.innerHeight * 0.6));
-  window.scrollBy({ top: Math.round(rectangle.top - desiredViewportY), behavior: 'auto' });
-}
-
-function restorePageOffset(offset) {
-  const maximum = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-  window.scrollTo({ top: Math.min(offset, maximum), behavior: 'auto' });
+  const containerRectangle = container.getBoundingClientRect();
+  const offsetInsideContainer = Math.min(Math.max(16, anchor.offsetFromTop), container.clientHeight * 0.6);
+  container.scrollTop += Math.round(rectangle.top - (containerRectangle.top + offsetInsideContainer));
 }
 
 function activeContainers() {
@@ -811,8 +811,6 @@ async function compareWhenReady() {
   const newWords = documentState.new.words;
   const readingAnchor = captureReadingAnchor();
   const splitView = currentViewIsSplit();
-  const switchedToUnified = lastRenderedViewIsSplit === true && !splitView;
-  const pageOffsetBeforeRender = window.scrollY;
 
   showBusyIndicator('Comparing ' + oldWords.toLocaleString() + ' words against ' + newWords.toLocaleString() + '…');
   await nextPaint();
@@ -868,6 +866,7 @@ async function compareWhenReady() {
       elements.panes.classList.add('is-hidden');
       elements.panes.classList.remove('is-picking');
       elements.unified.classList.remove('is-hidden');
+      elements.diffOutput.classList.remove('is-picking');
       if (everythingIsUnchanged) {
         elements.diffOutput.replaceChildren(buildUnchangedDocument(documentState.new.text));
       } else {
@@ -879,13 +878,13 @@ async function compareWhenReady() {
     }
 
     comparisonIsRendered = true;
+    measureToolbarHiddenLimit();
+    applyChromeReveal();
     if (splitView) {
       buildPaneLinePairs();
       positionScrollSyncIndicator();
     }
-    lastRenderedViewIsSplit = splitView;
-    if (switchedToUnified) restorePageOffset(pageOffsetBeforeRender);
-    else restoreReadingAnchor(readingAnchor);
+    restoreReadingAnchor(readingAnchor);
     writeUrlState();
   } catch (error) {
     showPickerState();
@@ -985,6 +984,65 @@ function setScrollSyncEnabled(enabled) {
 
 const paneLink = document.getElementById('paneLink');
 
+const NAMES_HEIGHT = Number.parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue('--names-height')) || 0;
+
+let toolbarHiddenLimit = 0;
+let chromeHiddenAmount = 0;
+let chromeDrivingContainer = null;
+let chromeDrivingDeadline = 0;
+const lastKnownScrollTops = new WeakMap();
+
+function measureToolbarHiddenLimit() {
+  const alreadyHidden = Math.min(chromeHiddenAmount, toolbarHiddenLimit);
+  const restingTop = elements.toolbar.getBoundingClientRect().top + alreadyHidden;
+  toolbarHiddenLimit = elements.toolbar.offsetHeight + restingTop;
+}
+
+function applyChromeReveal() {
+  chromeHiddenAmount = Math.max(0, Math.min(chromeHiddenAmount, toolbarHiddenLimit + NAMES_HEIGHT));
+  const toolbarHidden = Math.min(chromeHiddenAmount, toolbarHiddenLimit);
+  const namesHidden = Math.min(Math.max(chromeHiddenAmount - toolbarHiddenLimit, 0), NAMES_HEIGHT);
+  const rootStyle = document.documentElement.style;
+  rootStyle.setProperty('--toolbar-hidden', toolbarHidden + 'px');
+  rootStyle.setProperty('--names-progress', String(1 - namesHidden / NAMES_HEIGHT));
+  document.body.classList.toggle('names-hidden', namesHidden >= NAMES_HEIGHT);
+  positionScrollSyncIndicator();
+}
+
+function revealChrome() {
+  chromeHiddenAmount = 0;
+  applyChromeReveal();
+}
+
+function containerDrivesChromeReveal(container) {
+  if (hoveredPane !== null && container !== elements.diffOutput) return hoveredPane === container;
+  const now = performance.now();
+  if (chromeDrivingContainer !== null && chromeDrivingContainer !== container && now < chromeDrivingDeadline) return false;
+  chromeDrivingContainer = container;
+  chromeDrivingDeadline = now + 200;
+  return true;
+}
+
+function updateChromeRevealFromScroll(container) {
+  const previous = lastKnownScrollTops.has(container) ? lastKnownScrollTops.get(container) : 0;
+  const current = container.scrollTop;
+  lastKnownScrollTops.set(container, current);
+  if (current <= 0) {
+    revealChrome();
+    return;
+  }
+  if (current >= container.scrollHeight - container.clientHeight - 1) return;
+  const delta = current - previous;
+  if (delta === 0) return;
+  chromeHiddenAmount += delta;
+  applyChromeReveal();
+}
+
+elements.diffOutput.addEventListener('scroll', () => {
+  if (!comparisonIsRendered) return;
+  if (containerDrivesChromeReveal(elements.diffOutput)) updateChromeRevealFromScroll(elements.diffOutput);
+}, { passive: true });
+
 function positionScrollSyncIndicator() {
   if (elements.panes.classList.contains('is-hidden')) return;
   const panesRectangle = elements.panes.getBoundingClientRect();
@@ -995,8 +1053,10 @@ function positionScrollSyncIndicator() {
   paneLink.style.top = Math.round(centreWithinPanes - paneLink.offsetHeight / 2) + 'px';
 }
 
-window.addEventListener('scroll', positionScrollSyncIndicator, { passive: true });
-window.addEventListener('resize', positionScrollSyncIndicator);
+window.addEventListener('resize', () => {
+  measureToolbarHiddenLimit();
+  applyChromeReveal();
+});
 
 function refreshScrollSyncIndicator() {
   const linked = scrollSyncEnabled();
@@ -1231,6 +1291,8 @@ for (const pane of [elements.paneOld, elements.paneNew]) {
   });
   pane.addEventListener('scroll', () => {
     if (!comparisonIsRendered) return;
+    if (containerDrivesChromeReveal(pane)) updateChromeRevealFromScroll(pane);
+    else lastKnownScrollTops.set(pane, pane.scrollTop);
     if (!currentViewIsSplit() || !scrollSyncEnabled()) return;
     if (hoveredPane !== null && hoveredPane !== pane) return;
     if (hoveredPane === null && performance.now() < followerAdjustmentDeadline) return;
@@ -1267,39 +1329,13 @@ for (const container of [elements.diffOutput, elements.paneOld, elements.paneNew
       const counterpart = Array.from(container.querySelectorAll('[data-move="' + position + '"]'))
         .find((other) => other !== member) || null;
       if (counterpart !== null && counterpart.offsetParent !== null) {
-        counterpart.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
+        scrollWithinContainer(container, counterpart);
         flashElement(counterpart);
       }
     }
     flashElement(member);
   });
 }
-
-function maximumPageScroll() {
-  return document.documentElement.scrollHeight - window.innerHeight;
-}
-
-function scrollPageBy(amount) {
-  const before = window.scrollY;
-  window.scrollBy(0, amount);
-  return window.scrollY !== before;
-}
-
-elements.panes.addEventListener('wheel', (event) => {
-  const paneBody = event.target.closest('.pane-body');
-  if (paneBody === null) return;
-  const pageRoom = maximumPageScroll();
-  if (pageRoom <= 0) return;
-  const scrollingDown = event.deltaY > 0;
-  if (scrollingDown) {
-    const remaining = pageRoom - window.scrollY;
-    if (remaining <= 0) return;
-    if (scrollPageBy(Math.min(event.deltaY, remaining))) event.preventDefault();
-    return;
-  }
-  if (paneBody.scrollTop > 0 || window.scrollY <= 0) return;
-  if (scrollPageBy(event.deltaY)) event.preventDefault();
-}, { passive: false });
 
 const URL_STATE_FIELDS = [
   ['view', 'settingView'],
