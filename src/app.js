@@ -292,13 +292,12 @@ const elements = {
   stage: document.getElementById('stage'),
   toolbar: document.querySelector('.toolbar'),
   reportPanel: document.getElementById('reportPanel'),
+  document: document.querySelector('.document'),
   unified: document.getElementById('unified'),
   diffOutput: document.getElementById('diffOutput'),
   panes: document.getElementById('panes'),
   paneOld: document.getElementById('paneOld'),
   paneNew: document.getElementById('paneNew'),
-  paneOldName: document.getElementById('paneOldName'),
-  paneNewName: document.getElementById('paneNewName'),
   placeholderTemplate: document.getElementById('panePlaceholder'),
   busyTemplate: document.getElementById('busyIndicator'),
 };
@@ -307,16 +306,14 @@ const filePickers = {
   old: {
     input: document.getElementById('inputOld'),
     pane: document.querySelector('.pane-old'),
-    paneName: document.getElementById('paneOldName'),
-    unifiedHalf: document.querySelector('.unified-head-half.is-old'),
-    unifiedName: document.getElementById('unifiedOldName'),
+    half: document.querySelector('.names-half.is-old'),
+    nameLabel: document.getElementById('nameOld'),
   },
   new: {
     input: document.getElementById('inputNew'),
     pane: document.querySelector('.pane-new'),
-    paneName: document.getElementById('paneNewName'),
-    unifiedHalf: document.querySelector('.unified-head-half.is-new'),
-    unifiedName: document.getElementById('unifiedNewName'),
+    half: document.querySelector('.names-half.is-new'),
+    nameLabel: document.getElementById('nameNew'),
   },
 };
 
@@ -431,12 +428,10 @@ function nextPaint() {
 
 function labelPicker(role, text, state) {
   const picker = filePickers[role];
-  for (const label of [picker.paneName, picker.unifiedName]) {
-    label.textContent = text;
-    label.classList.toggle('is-empty', state === 'empty');
-    label.classList.toggle('is-error', state === 'error');
-  }
-  picker.unifiedHalf.classList.toggle('has-file', state === 'file');
+  picker.nameLabel.textContent = text;
+  picker.nameLabel.classList.toggle('is-empty', state === 'empty');
+  picker.nameLabel.classList.toggle('is-error', state === 'error');
+  picker.half.classList.toggle('has-file', state === 'file');
 }
 
 function describePicker(role) {
@@ -813,7 +808,6 @@ async function compareWhenReady() {
   const splitView = currentViewIsSplit();
 
   chromeUpdatesSuspended = true;
-  cancelChromeSnap();
   showBusyIndicator('Comparing ' + oldWords.toLocaleString() + ' words against ' + newWords.toLocaleString() + '…');
   await nextPaint();
 
@@ -860,8 +854,6 @@ async function compareWhenReady() {
       }
       elements.panes.classList.remove('is-hidden');
       elements.panes.classList.remove('is-picking');
-      elements.paneOldName.textContent = documentState.old.name;
-      elements.paneNewName.textContent = documentState.new.name;
     } else {
       elements.paneOld.replaceChildren();
       elements.paneNew.replaceChildren();
@@ -880,8 +872,6 @@ async function compareWhenReady() {
     }
 
     comparisonIsRendered = true;
-    measureToolbarHiddenLimit();
-    applyChromeReveal();
     if (splitView) {
       buildPaneLinePairs();
       positionScrollSyncIndicator();
@@ -909,49 +899,38 @@ for (const role of ['old', 'new']) {
     picker.input.value = '';
     if (file !== undefined) await loadFileIntoRole(role, file);
   });
-  for (const target of [picker.pane]) {
-    target.addEventListener('dragover', (event) => {
-      event.preventDefault();
-      target.classList.add('is-dragover');
-    });
-    target.addEventListener('dragleave', () => target.classList.remove('is-dragover'));
-    target.addEventListener('drop', async (event) => {
-      event.preventDefault();
-      target.classList.remove('is-dragover');
-      const file = event.dataTransfer.files[0];
-      if (file !== undefined) await loadFileIntoRole(role, file);
-    });
-  }
 }
 
-function roleForUnifiedDrop(event) {
-  const bounds = elements.unified.getBoundingClientRect();
+function roleForDropPosition(event) {
+  const bounds = elements.document.getBoundingClientRect();
   return event.clientX < bounds.left + bounds.width / 2 ? 'old' : 'new';
 }
 
-function highlightUnifiedDropTarget(role) {
+function highlightDropTarget(role) {
   for (const candidate of ['old', 'new']) {
     const isTarget = candidate === role;
-    filePickers[candidate].unifiedHalf.classList.toggle('is-dragover', isTarget);
-    const placeholder = elements.diffOutput.querySelector('.pane-placeholder[for="' + filePickers[candidate].input.id + '"]');
+    const picker = filePickers[candidate];
+    picker.half.classList.toggle('is-dragover', isTarget);
+    picker.pane.classList.toggle('is-dragover', isTarget);
+    const placeholder = elements.diffOutput.querySelector('.pane-placeholder[for="' + picker.input.id + '"]');
     if (placeholder !== null) placeholder.classList.toggle('is-dragover', isTarget);
   }
 }
 
-elements.unified.addEventListener('dragover', (event) => {
+elements.document.addEventListener('dragover', (event) => {
   event.preventDefault();
-  highlightUnifiedDropTarget(roleForUnifiedDrop(event));
+  highlightDropTarget(roleForDropPosition(event));
 });
 
-elements.unified.addEventListener('dragleave', (event) => {
-  if (elements.unified.contains(event.relatedTarget)) return;
-  highlightUnifiedDropTarget(null);
+elements.document.addEventListener('dragleave', (event) => {
+  if (elements.document.contains(event.relatedTarget)) return;
+  highlightDropTarget(null);
 });
 
-elements.unified.addEventListener('drop', async (event) => {
+elements.document.addEventListener('drop', async (event) => {
   event.preventDefault();
-  const role = roleForUnifiedDrop(event);
-  highlightUnifiedDropTarget(null);
+  const role = roleForDropPosition(event);
+  highlightDropTarget(null);
   const file = event.dataTransfer.files[0];
   if (file !== undefined) await loadFileIntoRole(role, file);
 });
@@ -994,45 +973,24 @@ function setScrollSyncEnabled(enabled) {
 
 const paneLink = document.getElementById('paneLink');
 
-const NAMES_HEIGHT = Number.parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue('--names-height')) || 0;
+const CHROME_RETRACTION_THRESHOLD = 24;
 
-let toolbarHiddenLimit = 0;
-let chromeHiddenAmount = 0;
+let chromeIsHidden = false;
+let chromeScrollTravel = 0;
 let chromeDrivingContainer = null;
 let chromeDrivingDeadline = 0;
 let chromeUpdatesSuspended = false;
-let chromeSnapTimer = 0;
-let chromeSnapAnimation = 0;
-
-const CHROME_SNAP_DELAY = 140;
-const CHROME_SNAP_DURATION = 180;
 const lastKnownScrollTops = new WeakMap();
 
-function measureToolbarHiddenLimit() {
-  const alreadyHidden = Math.min(chromeHiddenAmount, toolbarHiddenLimit);
-  const restingTop = elements.toolbar.getBoundingClientRect().top + alreadyHidden;
-  toolbarHiddenLimit = elements.toolbar.offsetHeight + restingTop;
-}
-
-function chromeHiddenLimit() {
-  return toolbarHiddenLimit + NAMES_HEIGHT;
-}
-
-function applyChromeReveal() {
-  const limit = chromeHiddenLimit();
-  chromeHiddenAmount = Math.max(0, Math.min(chromeHiddenAmount, limit));
-  const hiddenFraction = limit === 0 ? 0 : chromeHiddenAmount / limit;
-  const rootStyle = document.documentElement.style;
-  rootStyle.setProperty('--toolbar-hidden', toolbarHiddenLimit * hiddenFraction + 'px');
-  rootStyle.setProperty('--names-progress', String(1 - hiddenFraction));
-  document.body.classList.toggle('names-hidden', hiddenFraction >= 1);
-  positionScrollSyncIndicator();
+function setChromeHidden(hidden) {
+  chromeScrollTravel = 0;
+  if (chromeIsHidden === hidden) return;
+  chromeIsHidden = hidden;
+  document.body.classList.toggle('chrome-hidden', hidden);
 }
 
 function revealChrome() {
-  cancelChromeSnap();
-  chromeHiddenAmount = 0;
-  applyChromeReveal();
+  setChromeHidden(false);
 }
 
 function containerDrivesChromeReveal(container) {
@@ -1042,40 +1000,6 @@ function containerDrivesChromeReveal(container) {
   chromeDrivingContainer = container;
   chromeDrivingDeadline = now + 200;
   return true;
-}
-
-function nearestChromeRestingAmount() {
-  const limit = chromeHiddenLimit();
-  return chromeHiddenAmount * 2 >= limit ? limit : 0;
-}
-
-function cancelChromeSnap() {
-  window.clearTimeout(chromeSnapTimer);
-  window.cancelAnimationFrame(chromeSnapAnimation);
-}
-
-function animateChromeTowards(target) {
-  cancelChromeSnap();
-  if (reducedMotionQuery.matches) {
-    chromeHiddenAmount = target;
-    applyChromeReveal();
-    return;
-  }
-  const start = chromeHiddenAmount;
-  const startedAt = performance.now();
-  const step = (now) => {
-    const progress = Math.min(1, (now - startedAt) / CHROME_SNAP_DURATION);
-    const eased = progress * (2 - progress);
-    chromeHiddenAmount = start + (target - start) * eased;
-    applyChromeReveal();
-    if (progress < 1) chromeSnapAnimation = window.requestAnimationFrame(step);
-  };
-  chromeSnapAnimation = window.requestAnimationFrame(step);
-}
-
-function scheduleChromeSnap() {
-  window.clearTimeout(chromeSnapTimer);
-  chromeSnapTimer = window.setTimeout(() => animateChromeTowards(nearestChromeRestingAmount()), CHROME_SNAP_DELAY);
 }
 
 function syncChromeScrollBaselines() {
@@ -1090,22 +1014,27 @@ function updateChromeRevealFromScroll(container) {
   lastKnownScrollTops.set(container, current);
   if (chromeUpdatesSuspended) return;
   if (current <= 0) {
-    revealChrome();
+    setChromeHidden(false);
     return;
   }
   if (current >= container.scrollHeight - container.clientHeight - 1) return;
   const delta = current - previous;
   if (delta === 0) return;
-  cancelChromeSnap();
-  chromeHiddenAmount += delta;
-  applyChromeReveal();
-  scheduleChromeSnap();
+  if ((delta > 0) !== (chromeScrollTravel >= 0)) chromeScrollTravel = 0;
+  chromeScrollTravel += delta;
+  if (chromeScrollTravel >= CHROME_RETRACTION_THRESHOLD) setChromeHidden(true);
+  else if (chromeScrollTravel <= -CHROME_RETRACTION_THRESHOLD) setChromeHidden(false);
 }
 
 elements.diffOutput.addEventListener('scroll', () => {
   if (!comparisonIsRendered) return;
   if (containerDrivesChromeReveal(elements.diffOutput)) updateChromeRevealFromScroll(elements.diffOutput);
 }, { passive: true });
+
+elements.stage.addEventListener('transitionend', (event) => {
+  if (event.propertyName !== 'height' && event.propertyName !== 'grid-template-rows') return;
+  positionScrollSyncIndicator();
+});
 
 function positionScrollSyncIndicator() {
   if (elements.panes.classList.contains('is-hidden')) return;
@@ -1117,10 +1046,7 @@ function positionScrollSyncIndicator() {
   paneLink.style.top = Math.round(centreWithinPanes - paneLink.offsetHeight / 2) + 'px';
 }
 
-window.addEventListener('resize', () => {
-  measureToolbarHiddenLimit();
-  applyChromeReveal();
-});
+window.addEventListener('resize', positionScrollSyncIndicator);
 
 function refreshScrollSyncIndicator() {
   const linked = scrollSyncEnabled();

@@ -20,58 +20,60 @@
   </template>
 
   <div class="stage" id="stage">
-    <div class="toolbar">
-      <div class="legend">
-        <span class="legend-item"><span class="swatch is-insert"></span>added</span>
-        <span class="legend-item"><span class="swatch is-delete"></span>removed</span>
-        <span class="legend-item"><span class="swatch is-move"></span>moved</span>
-        <span class="legend-item legend-origin"><span class="swatch is-origin"></span>↑↓ came from</span>
-      </div>
-      <div class="controls">
-        <span class="control-field">view
-          <span class="segmented" id="settingView" role="radiogroup" aria-label="Layout">
-            <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="split">side by side</button>
-            <button type="button" class="segment" role="radio" aria-checked="false" data-value="inline">unified</button>
+    <div class="toolbar-shell">
+      <div class="toolbar">
+        <div class="legend">
+          <span class="legend-item"><span class="swatch is-insert"></span>added</span>
+          <span class="legend-item"><span class="swatch is-delete"></span>removed</span>
+          <span class="legend-item"><span class="swatch is-move"></span>moved</span>
+          <span class="legend-item legend-origin"><span class="swatch is-origin"></span>↑↓ came from</span>
+        </div>
+        <div class="controls">
+          <span class="control-field">view
+            <span class="segmented" id="settingView" role="radiogroup" aria-label="Layout">
+              <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="split">side by side</button>
+              <button type="button" class="segment" role="radio" aria-checked="false" data-value="inline">unified</button>
+            </span>
           </span>
-        </span>
-        <span class="control-field">show
-          <span class="segmented" id="settingScope" role="radiogroup" aria-label="How much of the document to show">
-            <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="full">whole document</button>
-            <button type="button" class="segment" role="radio" aria-checked="false" data-value="changes">changed sections</button>
+          <span class="control-field">show
+            <span class="segmented" id="settingScope" role="radiogroup" aria-label="How much of the document to show">
+              <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="full">whole document</button>
+              <button type="button" class="segment" role="radio" aria-checked="false" data-value="changes">changed sections</button>
+            </span>
           </span>
-        </span>
-        <span class="control-field">unchanged text
-          <span class="segmented" id="settingUnchanged" role="radiogroup" aria-label="Unchanged text">
-            <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="dim">dimmed</button>
-            <button type="button" class="segment" role="radio" aria-checked="false" data-value="normal">normal</button>
+          <span class="control-field">unchanged text
+            <span class="segmented" id="settingUnchanged" role="radiogroup" aria-label="Unchanged text">
+              <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="dim">dimmed</button>
+              <button type="button" class="segment" role="radio" aria-checked="false" data-value="normal">normal</button>
+            </span>
           </span>
-        </span>
-        <span class="control-field">detail
-          <span class="segmented" id="settingDetail" role="radiogroup" aria-label="Diff detail level">
-            <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="character">character</button>
-            <button type="button" class="segment" role="radio" aria-checked="false" data-value="word">word</button>
+          <span class="control-field">detail
+            <span class="segmented" id="settingDetail" role="radiogroup" aria-label="Diff detail level">
+              <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="character">character</button>
+              <button type="button" class="segment" role="radio" aria-checked="false" data-value="word">word</button>
+            </span>
           </span>
-        </span>
-        <span class="control-field">a move is
-          <select id="settingSensitivity" aria-label="Minimum size of a moved block">
-            <option value="1">any repositioned word</option>
-            <option value="3" selected>3 words or more</option>
-            <option value="6">6 words or more</option>
-            <option value="12">12 words or more</option>
-          </select>
-        </span>
+          <span class="control-field">a move is
+            <select id="settingSensitivity" aria-label="Minimum size of a moved block">
+              <option value="1">any repositioned word</option>
+              <option value="3" selected>3 words or more</option>
+              <option value="6">6 words or more</option>
+              <option value="12">12 words or more</option>
+            </select>
+          </span>
+        </div>
       </div>
     </div>
 
     <section class="report" id="reportPanel" aria-live="polite">
       <div class="layout">
         <main class="document">
+          <div class="names">
+            <label class="names-half is-old" for="inputOld"><span class="pane-role">old</span><span class="pane-file is-empty" id="nameOld">Select or drop a file</span></label>
+            <button type="button" class="swap names-swap" title="Swap old and new" aria-label="Swap old and new">⇄</button>
+            <label class="names-half is-new" for="inputNew"><span class="pane-role">new</span><span class="pane-file is-empty" id="nameNew">Select or drop a file</span></label>
+          </div>
           <div class="unified is-hidden" id="unified">
-            <div class="unified-head">
-              <label class="unified-head-half is-old" for="inputOld"><span class="pane-role">old</span><span class="pane-file is-empty" id="unifiedOldName">Select or drop a file</span></label>
-              <button type="button" class="swap unified-swap" title="Swap old and new" aria-label="Swap old and new">⇄</button>
-              <label class="unified-head-half is-new" for="inputNew"><span class="pane-role">new</span><span class="pane-file is-empty" id="unifiedNewName">Select or drop a file</span></label>
-            </div>
             <div id="diffOutput"></div>
           </div>
           <div class="panes" id="panes">
@@ -89,13 +91,10 @@
                 <path d="M19 16h3"></path>
               </svg>
             </button>
-            <button type="button" class="swap pane-swap" title="Swap old and new" aria-label="Swap old and new">⇄</button>
             <section class="pane pane-old">
-              <label class="pane-head" for="inputOld"><span class="pane-role">old</span><span class="pane-file is-empty" id="paneOldName">Select or drop a file</span></label>
               <div class="pane-body" id="paneOld"></div>
             </section>
             <section class="pane pane-new">
-              <label class="pane-head" for="inputNew"><span class="pane-role">new</span><span class="pane-file is-empty" id="paneNewName">Select or drop a file</span></label>
               <div class="pane-body" id="paneNew"></div>
             </section>
           </div>
