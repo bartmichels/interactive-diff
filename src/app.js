@@ -301,20 +301,26 @@ const elements = {
   paneNewName: document.getElementById('paneNewName'),
 };
 
-const pickers = {
+const filePickers = {
   old: {
-    card: document.getElementById('pickerOld'),
     input: document.getElementById('inputOld'),
-    name: document.getElementById('nameOld'),
-    meta: document.getElementById('metaOld'),
+    pane: document.querySelector('.pane-old'),
+    paneName: document.getElementById('paneOldName'),
+    chip: document.querySelector('.file-chip.is-old'),
+    chipName: document.getElementById('fileOldName'),
   },
   new: {
-    card: document.getElementById('pickerNew'),
     input: document.getElementById('inputNew'),
-    name: document.getElementById('nameNew'),
-    meta: document.getElementById('metaNew'),
+    pane: document.querySelector('.pane-new'),
+    paneName: document.getElementById('paneNewName'),
+    chip: document.querySelector('.file-chip.is-new'),
+    chipName: document.getElementById('fileNewName'),
   },
 };
+
+const EMPTY_PICKER_LABEL = 'click or drop .odt / .txt';
+
+let comparisonIsRendered = false;
 
 const documentState = { old: null, new: null };
 
@@ -406,43 +412,64 @@ function nextPaint() {
   });
 }
 
+function labelPicker(role, text, state) {
+  const picker = filePickers[role];
+  for (const label of [picker.paneName, picker.chipName]) {
+    label.textContent = text;
+    label.classList.toggle('is-empty', state === 'empty');
+    label.classList.toggle('is-error', state === 'error');
+  }
+  picker.chip.classList.toggle('has-file', state === 'file');
+}
+
 function describePicker(role) {
-  const picker = pickers[role];
   const entry = documentState[role];
   if (entry === null) {
-    picker.card.classList.remove('has-file');
-    picker.name.textContent = 'click or drop .odt / .txt';
-    picker.name.classList.add('is-empty');
-    picker.meta.textContent = '';
+    labelPicker(role, EMPTY_PICKER_LABEL, 'empty');
     return;
   }
-  picker.card.classList.add('has-file');
-  picker.name.textContent = entry.name;
-  picker.name.classList.remove('is-empty');
-  picker.meta.textContent = '';
+  labelPicker(role, entry.name, 'file');
+}
+
+function documentsAreComplete() {
+  return documentState.old !== null && documentState.new !== null;
+}
+
+function showPickerState() {
+  comparisonIsRendered = false;
+  elements.diffOutput.replaceChildren();
+  elements.diffOutput.classList.add('is-hidden');
+  elements.panes.classList.remove('is-hidden');
+  elements.panes.classList.add('is-picking');
+  document.body.classList.add('split-view');
+  for (const role of ['old', 'new']) {
+    const picker = filePickers[role];
+    const pane = role === 'old' ? elements.paneOld : elements.paneNew;
+    const entry = documentState[role];
+    const placeholder = document.createElement('label');
+    placeholder.className = 'pane-placeholder';
+    placeholder.setAttribute('for', picker.input.id);
+    placeholder.textContent = entry === null
+      ? 'click here, the header, or drop a document to choose the ' + role + ' version'
+      : entry.words.toLocaleString() + ' words ready — waiting for the other version';
+    pane.replaceChildren(placeholder);
+  }
 }
 
 async function loadFileIntoRole(role, file) {
-  const picker = pickers[role];
-  picker.card.classList.add('has-file');
-  picker.name.textContent = file.name;
-  picker.name.classList.remove('is-empty');
-  picker.meta.textContent = 'Reading…';
+  labelPicker(role, 'Reading ' + file.name + '…', 'file');
   try {
     const text = await extractTextFromFile(file);
     documentState[role] = { name: file.name, text, words: countWords(text) };
-    describePicker(role);
   } catch (error) {
     documentState[role] = null;
-    picker.card.classList.remove('has-file');
-    picker.meta.textContent = error.message;
-    picker.meta.classList.add('picker-error');
+    labelPicker(role, error.message, 'error');
+    showPickerState();
     return;
   }
-  picker.meta.classList.remove('picker-error');
+  describePicker(role);
   await compareWhenReady();
 }
-
 function stampMoveMembers(block, mark, position, direction, containsEdit) {
   for (const member of [block, mark]) {
     if (member === null) continue;
@@ -626,6 +653,7 @@ function collectTextPositions(root) {
 }
 
 function renderedNewSideContainer() {
+  if (!comparisonIsRendered) return null;
   if (!elements.panes.classList.contains('is-hidden') && elements.paneNew.firstElementChild !== null) return elements.paneNew;
   if (elements.diffOutput.firstElementChild !== null) return elements.diffOutput;
   return null;
@@ -729,7 +757,10 @@ function removeInlineHandlers(container) {
 }
 
 async function compareWhenReady() {
-  if (documentState.old === null || documentState.new === null) return;
+  if (!documentsAreComplete()) {
+    showPickerState();
+    return;
+  }
 
   const oldWords = documentState.old.words;
   const newWords = documentState.new.words;
@@ -737,7 +768,6 @@ async function compareWhenReady() {
   const splitView = currentViewIsSplit();
 
   showSpinner('Comparing ' + oldWords.toLocaleString() + ' words against ' + newWords.toLocaleString() + '…');
-  if (renderedNewSideContainer() === null) elements.reportPanel.classList.add('is-hidden');
   await nextPaint();
 
   try {
@@ -772,6 +802,7 @@ async function compareWhenReady() {
       removeInlineHandlers(elements.paneNew);
       removeInlineHandlers(elements.paneOld);
       elements.panes.classList.remove('is-hidden');
+      elements.panes.classList.remove('is-picking');
       const moveEntries = annotateMoves(elements.paneNew, diffSettings.blockMinLength);
       annotateCounterpartMoves(elements.paneOld, diffSettings.blockMinLength, moveEntries);
       wireMoveHovering(elements.paneNew);
@@ -790,7 +821,7 @@ async function compareWhenReady() {
     }
 
     hideSpinner();
-    elements.reportPanel.classList.remove('is-hidden');
+    comparisonIsRendered = true;
     if (splitView) {
       buildPaneLinePairs();
       positionScrollSyncIndicator();
@@ -798,39 +829,45 @@ async function compareWhenReady() {
     restoreReadingAnchor(readingAnchor);
     writeUrlState();
   } catch (error) {
-    elements.reportPanel.classList.add('is-hidden');
+    showPickerState();
     showError(error.message);
   }
 }
 
 for (const role of ['old', 'new']) {
-  const picker = pickers[role];
+  const picker = filePickers[role];
   picker.input.addEventListener('change', async () => {
     const file = picker.input.files[0];
     picker.input.value = '';
     if (file !== undefined) await loadFileIntoRole(role, file);
   });
-  picker.card.addEventListener('dragover', (event) => {
-    event.preventDefault();
-    picker.card.classList.add('is-dragover');
-  });
-  picker.card.addEventListener('dragleave', () => picker.card.classList.remove('is-dragover'));
-  picker.card.addEventListener('drop', async (event) => {
-    event.preventDefault();
-    picker.card.classList.remove('is-dragover');
-    const file = event.dataTransfer.files[0];
-    if (file !== undefined) await loadFileIntoRole(role, file);
-  });
+  for (const target of [picker.pane, picker.chip]) {
+    target.addEventListener('dragover', (event) => {
+      event.preventDefault();
+      target.classList.add('is-dragover');
+    });
+    target.addEventListener('dragleave', () => target.classList.remove('is-dragover'));
+    target.addEventListener('drop', async (event) => {
+      event.preventDefault();
+      target.classList.remove('is-dragover');
+      const file = event.dataTransfer.files[0];
+      if (file !== undefined) await loadFileIntoRole(role, file);
+    });
+  }
 }
 
-document.getElementById('swapVersions').addEventListener('click', async () => {
+async function swapDocumentRoles() {
   const previousOld = documentState.old;
   documentState.old = documentState.new;
   documentState.new = previousOld;
   describePicker('old');
   describePicker('new');
   await compareWhenReady();
-});
+}
+
+for (const button of document.querySelectorAll('.swap')) {
+  button.addEventListener('click', swapDocumentRoles);
+}
 
 const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -1107,6 +1144,7 @@ for (const pane of [elements.paneOld, elements.paneNew]) {
 
 for (const container of [elements.diffOutput, elements.paneOld, elements.paneNew]) {
   container.addEventListener('click', (event) => {
+    if (!comparisonIsRendered) return;
     const member = event.target.closest('[data-move]');
     if (member === null || member.dataset.minorMove === 'true') {
       if (currentViewIsSplit() && container !== elements.diffOutput) {
@@ -1207,4 +1245,5 @@ function applyUrlState() {
 }
 
 applyUrlState();
+showPickerState();
 

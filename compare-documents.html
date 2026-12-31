@@ -84,20 +84,15 @@ body {
 .page { max-width: none; margin: 0; padding: 0 clamp(14px, 1.6vw, 28px) 64px; }
 body.split-view .page { padding-bottom: 16px; }
 
-.appbar {
-  display: flex;
-  align-items: center;
-  padding: 14px 0 13px;
-  border-bottom: 1px solid var(--line);
-}
-.pickers {
+.file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.file-bar {
   display: flex;
   align-items: center;
   gap: 10px;
-  flex: 1 1 420px;
-  min-width: 0;
+  padding: 14px 0 13px;
+  border-bottom: 1px solid var(--line);
 }
-.picker {
+.file-chip {
   position: relative;
   display: flex;
   align-items: center;
@@ -108,11 +103,13 @@ body.split-view .page { padding-bottom: 16px; }
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 9px;
+  cursor: pointer;
   transition: border-color 120ms ease, background 120ms ease;
 }
-.picker.is-dragover { border-color: var(--accent); background: var(--accent-soft); }
-.picker.has-file { border-color: var(--accent-edge); }
-.picker-role {
+.file-chip:hover { border-color: var(--accent); }
+.file-chip.is-dragover { border-color: var(--accent); background: var(--accent-soft); }
+.file-chip.has-file { border-color: var(--accent-edge); }
+.file-role {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -123,9 +120,9 @@ body.split-view .page { padding-bottom: 16px; }
   font-weight: 600;
   flex: none;
 }
-.picker-role .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--delete-edge); }
-.picker.is-new .picker-role .dot { background: var(--insert-edge); }
-.picker-name {
+.is-old .file-role { color: var(--delete-ink); }
+.is-new .file-role { color: var(--insert-ink); }
+.file-name {
   font-family: var(--font-mono);
   font-size: 12.5px;
   color: var(--ink);
@@ -137,16 +134,9 @@ body.split-view .page { padding-bottom: 16px; }
   direction: rtl;
   text-align: left;
 }
-.picker-name.is-empty { color: var(--ink-faint); direction: ltr; }
-.picker-meta {
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  color: var(--ink-faint);
-  white-space: nowrap;
-  flex: none;
-}
-.picker-meta.picker-error { color: var(--delete-ink); white-space: normal; }
-.picker input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.file-name.is-empty { color: var(--ink-faint); direction: ltr; }
+.file-name.is-error { color: var(--delete-ink); direction: ltr; white-space: normal; }
+body.split-view .file-bar { display: none; }
 .swap {
   font: inherit;
   font-size: 14px;
@@ -160,6 +150,17 @@ body.split-view .page { padding-bottom: 16px; }
   cursor: pointer;
 }
 .swap:hover { color: var(--accent); border-color: var(--accent); }
+.pane-swap {
+  position: absolute;
+  z-index: 7;
+  top: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 30px;
+  height: 30px;
+  font-size: 13px;
+  background: var(--paper);
+}
 
 .stage { margin-top: 18px; }
 
@@ -280,7 +281,25 @@ body.split-view .page { padding-bottom: 16px; }
   padding: 9px 14px;
   border-bottom: 1px solid var(--line);
   background: var(--rail);
+  cursor: pointer;
 }
+.pane-head:hover { background: var(--accent-soft); }
+.pane.is-dragover { border-color: var(--accent); }
+.pane.is-dragover .pane-head { background: var(--accent-soft); }
+.pane-file.is-empty { direction: ltr; }
+.pane-file.is-error { color: var(--delete-ink); direction: ltr; }
+.pane-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 24px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--ink-faint);
+  cursor: pointer;
+}
+.panes.is-picking .pane-link { display: none; }
 .pane-role {
   font-size: 10.5px;
   letter-spacing: 0.12em;
@@ -439,7 +458,7 @@ body.dim-unchanged .wikEdDiffBlock { color: var(--ink); }
 .is-hidden { display: none !important; }
 
 @media print {
-  .toolbar, .appbar { display: none !important; }
+  .toolbar, .file-bar, .pane-swap { display: none !important; }
   body { background: #fff; color: #000; }
   .wikEdDiffFragment { box-shadow: none; border: none; padding: 0; font-size: 11pt; }
 }
@@ -486,78 +505,75 @@ select:hover { border-color: var(--accent); }
 </style>
 
 <div class="page">
-  <header class="appbar">
-    <div class="pickers">
-      <div class="picker is-old" id="pickerOld">
-        <span class="picker-role"><span class="dot"></span>old</span>
-        <span class="picker-name is-empty" id="nameOld">click or drop .odt / .txt</span>
-        <span class="picker-meta" id="metaOld"></span>
-        <input type="file" id="inputOld" accept=".odt,.ott,.txt,.md,.markdown,.text,text/plain" aria-label="Old version file">
-      </div>
-      <button type="button" class="swap" id="swapVersions" title="Swap old and new">⇄</button>
-      <div class="picker is-new" id="pickerNew">
-        <span class="picker-role"><span class="dot"></span>new</span>
-        <span class="picker-name is-empty" id="nameNew">click or drop .odt / .txt</span>
-        <span class="picker-meta" id="metaNew"></span>
-        <input type="file" id="inputNew" accept=".odt,.ott,.txt,.md,.markdown,.text,text/plain" aria-label="New version file">
-      </div>
-    </div>
-  </header>
+  <input type="file" class="file-input" id="inputOld" accept=".odt,.ott,.txt,.md,.markdown,.text,text/plain" aria-label="Old version file">
+  <input type="file" class="file-input" id="inputNew" accept=".odt,.ott,.txt,.md,.markdown,.text,text/plain" aria-label="New version file">
 
   <div class="stage" id="stage">
+    <div class="file-bar">
+      <label class="file-chip is-old" for="inputOld">
+        <span class="file-role">old</span>
+        <span class="file-name is-empty" id="fileOldName">click or drop .odt / .txt</span>
+      </label>
+      <button type="button" class="swap" title="Swap old and new" aria-label="Swap old and new">⇄</button>
+      <label class="file-chip is-new" for="inputNew">
+        <span class="file-role">new</span>
+        <span class="file-name is-empty" id="fileNewName">click or drop .odt / .txt</span>
+      </label>
+    </div>
+
+    <div class="toolbar">
+      <div class="legend">
+        <span class="legend-item"><span class="swatch is-insert"></span>added</span>
+        <span class="legend-item"><span class="swatch is-delete"></span>removed</span>
+        <span class="legend-item"><span class="swatch is-move"></span>moved</span>
+        <span class="legend-item legend-origin"><span class="swatch is-origin"></span>↑↓ came from</span>
+      </div>
+      <div class="controls">
+        <span class="control-field">view
+          <span class="segmented" id="settingView" role="radiogroup" aria-label="Layout">
+            <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="split">side by side</button>
+            <button type="button" class="segment" role="radio" aria-checked="false" data-value="inline">unified</button>
+          </span>
+        </span>
+        <span class="control-field">show
+          <span class="segmented" id="settingScope" role="radiogroup" aria-label="How much of the document to show">
+            <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="full">whole document</button>
+            <button type="button" class="segment" role="radio" aria-checked="false" data-value="changes">changed sections</button>
+          </span>
+        </span>
+        <span class="control-field">unchanged text
+          <span class="segmented" id="settingUnchanged" role="radiogroup" aria-label="Unchanged text">
+            <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="dim">dimmed</button>
+            <button type="button" class="segment" role="radio" aria-checked="false" data-value="normal">normal</button>
+          </span>
+        </span>
+        <span class="control-field">detail
+          <span class="segmented" id="settingDetail" role="radiogroup" aria-label="Diff detail level">
+            <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="character">character</button>
+            <button type="button" class="segment" role="radio" aria-checked="false" data-value="word">word</button>
+          </span>
+        </span>
+        <span class="control-field">a move is
+          <select id="settingSensitivity" aria-label="Minimum size of a moved block">
+            <option value="1">any repositioned word</option>
+            <option value="3" selected>3 words or more</option>
+            <option value="6">6 words or more</option>
+            <option value="12">12 words or more</option>
+          </select>
+        </span>
+      </div>
+    </div>
+
     <div class="spinner-panel is-hidden" id="spinnerPanel" role="status" aria-live="polite">
       <div class="spinner"></div>
       <div class="spinner-text" id="spinnerText">Working…</div>
     </div>
 
-    <section class="report is-hidden" id="reportPanel" aria-live="polite">
-      <div class="toolbar">
-        <div class="legend">
-          <span class="legend-item"><span class="swatch is-insert"></span>added</span>
-          <span class="legend-item"><span class="swatch is-delete"></span>removed</span>
-          <span class="legend-item"><span class="swatch is-move"></span>moved</span>
-          <span class="legend-item legend-origin"><span class="swatch is-origin"></span>↑↓ came from</span>
-        </div>
-        <div class="controls">
-          <span class="control-field">view
-            <span class="segmented" id="settingView" role="radiogroup" aria-label="Layout">
-              <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="split">side by side</button>
-              <button type="button" class="segment" role="radio" aria-checked="false" data-value="inline">unified</button>
-            </span>
-          </span>
-          <span class="control-field">show
-            <span class="segmented" id="settingScope" role="radiogroup" aria-label="How much of the document to show">
-              <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="full">whole document</button>
-              <button type="button" class="segment" role="radio" aria-checked="false" data-value="changes">changed sections</button>
-            </span>
-          </span>
-          <span class="control-field">unchanged text
-            <span class="segmented" id="settingUnchanged" role="radiogroup" aria-label="Unchanged text">
-              <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="dim">dimmed</button>
-              <button type="button" class="segment" role="radio" aria-checked="false" data-value="normal">normal</button>
-            </span>
-          </span>
-          <span class="control-field">detail
-            <span class="segmented" id="settingDetail" role="radiogroup" aria-label="Diff detail level">
-              <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="character">character</button>
-              <button type="button" class="segment" role="radio" aria-checked="false" data-value="word">word</button>
-            </span>
-          </span>
-          <span class="control-field">a move is
-            <select id="settingSensitivity" aria-label="Minimum size of a moved block">
-              <option value="1">any repositioned word</option>
-              <option value="3" selected>3 words or more</option>
-              <option value="6">6 words or more</option>
-              <option value="12">12 words or more</option>
-            </select>
-          </span>
-        </div>
-      </div>
-
+    <section class="report" id="reportPanel" aria-live="polite">
       <div class="layout">
         <main class="document">
-          <div id="diffOutput"></div>
-          <div class="panes is-hidden" id="panes">
+          <div class="is-hidden" id="diffOutput"></div>
+          <div class="panes" id="panes">
             <button type="button" class="pane-link is-linked" id="paneLink" aria-pressed="true" title="Scroll sync on">
               <svg class="pane-link-icon is-whole" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07l-1.42 1.41"></path>
@@ -572,12 +588,13 @@ select:hover { border-color: var(--accent); }
                 <path d="M19 16h3"></path>
               </svg>
             </button>
+            <button type="button" class="swap pane-swap" title="Swap old and new" aria-label="Swap old and new">⇄</button>
             <section class="pane pane-old">
-              <header class="pane-head"><span class="pane-role">old</span><span class="pane-file" id="paneOldName"></span></header>
+              <label class="pane-head" for="inputOld"><span class="pane-role">old</span><span class="pane-file is-empty" id="paneOldName">click or drop .odt / .txt</span></label>
               <div class="pane-body" id="paneOld"></div>
             </section>
             <section class="pane pane-new">
-              <header class="pane-head"><span class="pane-role">new</span><span class="pane-file" id="paneNewName"></span></header>
+              <label class="pane-head" for="inputNew"><span class="pane-role">new</span><span class="pane-file is-empty" id="paneNewName">click or drop .odt / .txt</span></label>
               <div class="pane-body" id="paneNew"></div>
             </section>
           </div>
@@ -5469,20 +5486,26 @@ const elements = {
   paneNewName: document.getElementById('paneNewName'),
 };
 
-const pickers = {
+const filePickers = {
   old: {
-    card: document.getElementById('pickerOld'),
     input: document.getElementById('inputOld'),
-    name: document.getElementById('nameOld'),
-    meta: document.getElementById('metaOld'),
+    pane: document.querySelector('.pane-old'),
+    paneName: document.getElementById('paneOldName'),
+    chip: document.querySelector('.file-chip.is-old'),
+    chipName: document.getElementById('fileOldName'),
   },
   new: {
-    card: document.getElementById('pickerNew'),
     input: document.getElementById('inputNew'),
-    name: document.getElementById('nameNew'),
-    meta: document.getElementById('metaNew'),
+    pane: document.querySelector('.pane-new'),
+    paneName: document.getElementById('paneNewName'),
+    chip: document.querySelector('.file-chip.is-new'),
+    chipName: document.getElementById('fileNewName'),
   },
 };
+
+const EMPTY_PICKER_LABEL = 'click or drop .odt / .txt';
+
+let comparisonIsRendered = false;
 
 const documentState = { old: null, new: null };
 
@@ -5574,43 +5597,64 @@ function nextPaint() {
   });
 }
 
+function labelPicker(role, text, state) {
+  const picker = filePickers[role];
+  for (const label of [picker.paneName, picker.chipName]) {
+    label.textContent = text;
+    label.classList.toggle('is-empty', state === 'empty');
+    label.classList.toggle('is-error', state === 'error');
+  }
+  picker.chip.classList.toggle('has-file', state === 'file');
+}
+
 function describePicker(role) {
-  const picker = pickers[role];
   const entry = documentState[role];
   if (entry === null) {
-    picker.card.classList.remove('has-file');
-    picker.name.textContent = 'click or drop .odt / .txt';
-    picker.name.classList.add('is-empty');
-    picker.meta.textContent = '';
+    labelPicker(role, EMPTY_PICKER_LABEL, 'empty');
     return;
   }
-  picker.card.classList.add('has-file');
-  picker.name.textContent = entry.name;
-  picker.name.classList.remove('is-empty');
-  picker.meta.textContent = '';
+  labelPicker(role, entry.name, 'file');
+}
+
+function documentsAreComplete() {
+  return documentState.old !== null && documentState.new !== null;
+}
+
+function showPickerState() {
+  comparisonIsRendered = false;
+  elements.diffOutput.replaceChildren();
+  elements.diffOutput.classList.add('is-hidden');
+  elements.panes.classList.remove('is-hidden');
+  elements.panes.classList.add('is-picking');
+  document.body.classList.add('split-view');
+  for (const role of ['old', 'new']) {
+    const picker = filePickers[role];
+    const pane = role === 'old' ? elements.paneOld : elements.paneNew;
+    const entry = documentState[role];
+    const placeholder = document.createElement('label');
+    placeholder.className = 'pane-placeholder';
+    placeholder.setAttribute('for', picker.input.id);
+    placeholder.textContent = entry === null
+      ? 'click here, the header, or drop a document to choose the ' + role + ' version'
+      : entry.words.toLocaleString() + ' words ready — waiting for the other version';
+    pane.replaceChildren(placeholder);
+  }
 }
 
 async function loadFileIntoRole(role, file) {
-  const picker = pickers[role];
-  picker.card.classList.add('has-file');
-  picker.name.textContent = file.name;
-  picker.name.classList.remove('is-empty');
-  picker.meta.textContent = 'Reading…';
+  labelPicker(role, 'Reading ' + file.name + '…', 'file');
   try {
     const text = await extractTextFromFile(file);
     documentState[role] = { name: file.name, text, words: countWords(text) };
-    describePicker(role);
   } catch (error) {
     documentState[role] = null;
-    picker.card.classList.remove('has-file');
-    picker.meta.textContent = error.message;
-    picker.meta.classList.add('picker-error');
+    labelPicker(role, error.message, 'error');
+    showPickerState();
     return;
   }
-  picker.meta.classList.remove('picker-error');
+  describePicker(role);
   await compareWhenReady();
 }
-
 function stampMoveMembers(block, mark, position, direction, containsEdit) {
   for (const member of [block, mark]) {
     if (member === null) continue;
@@ -5794,6 +5838,7 @@ function collectTextPositions(root) {
 }
 
 function renderedNewSideContainer() {
+  if (!comparisonIsRendered) return null;
   if (!elements.panes.classList.contains('is-hidden') && elements.paneNew.firstElementChild !== null) return elements.paneNew;
   if (elements.diffOutput.firstElementChild !== null) return elements.diffOutput;
   return null;
@@ -5897,7 +5942,10 @@ function removeInlineHandlers(container) {
 }
 
 async function compareWhenReady() {
-  if (documentState.old === null || documentState.new === null) return;
+  if (!documentsAreComplete()) {
+    showPickerState();
+    return;
+  }
 
   const oldWords = documentState.old.words;
   const newWords = documentState.new.words;
@@ -5905,7 +5953,6 @@ async function compareWhenReady() {
   const splitView = currentViewIsSplit();
 
   showSpinner('Comparing ' + oldWords.toLocaleString() + ' words against ' + newWords.toLocaleString() + '…');
-  if (renderedNewSideContainer() === null) elements.reportPanel.classList.add('is-hidden');
   await nextPaint();
 
   try {
@@ -5940,6 +5987,7 @@ async function compareWhenReady() {
       removeInlineHandlers(elements.paneNew);
       removeInlineHandlers(elements.paneOld);
       elements.panes.classList.remove('is-hidden');
+      elements.panes.classList.remove('is-picking');
       const moveEntries = annotateMoves(elements.paneNew, diffSettings.blockMinLength);
       annotateCounterpartMoves(elements.paneOld, diffSettings.blockMinLength, moveEntries);
       wireMoveHovering(elements.paneNew);
@@ -5958,7 +6006,7 @@ async function compareWhenReady() {
     }
 
     hideSpinner();
-    elements.reportPanel.classList.remove('is-hidden');
+    comparisonIsRendered = true;
     if (splitView) {
       buildPaneLinePairs();
       positionScrollSyncIndicator();
@@ -5966,39 +6014,45 @@ async function compareWhenReady() {
     restoreReadingAnchor(readingAnchor);
     writeUrlState();
   } catch (error) {
-    elements.reportPanel.classList.add('is-hidden');
+    showPickerState();
     showError(error.message);
   }
 }
 
 for (const role of ['old', 'new']) {
-  const picker = pickers[role];
+  const picker = filePickers[role];
   picker.input.addEventListener('change', async () => {
     const file = picker.input.files[0];
     picker.input.value = '';
     if (file !== undefined) await loadFileIntoRole(role, file);
   });
-  picker.card.addEventListener('dragover', (event) => {
-    event.preventDefault();
-    picker.card.classList.add('is-dragover');
-  });
-  picker.card.addEventListener('dragleave', () => picker.card.classList.remove('is-dragover'));
-  picker.card.addEventListener('drop', async (event) => {
-    event.preventDefault();
-    picker.card.classList.remove('is-dragover');
-    const file = event.dataTransfer.files[0];
-    if (file !== undefined) await loadFileIntoRole(role, file);
-  });
+  for (const target of [picker.pane, picker.chip]) {
+    target.addEventListener('dragover', (event) => {
+      event.preventDefault();
+      target.classList.add('is-dragover');
+    });
+    target.addEventListener('dragleave', () => target.classList.remove('is-dragover'));
+    target.addEventListener('drop', async (event) => {
+      event.preventDefault();
+      target.classList.remove('is-dragover');
+      const file = event.dataTransfer.files[0];
+      if (file !== undefined) await loadFileIntoRole(role, file);
+    });
+  }
 }
 
-document.getElementById('swapVersions').addEventListener('click', async () => {
+async function swapDocumentRoles() {
   const previousOld = documentState.old;
   documentState.old = documentState.new;
   documentState.new = previousOld;
   describePicker('old');
   describePicker('new');
   await compareWhenReady();
-});
+}
+
+for (const button of document.querySelectorAll('.swap')) {
+  button.addEventListener('click', swapDocumentRoles);
+}
 
 const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -6275,6 +6329,7 @@ for (const pane of [elements.paneOld, elements.paneNew]) {
 
 for (const container of [elements.diffOutput, elements.paneOld, elements.paneNew]) {
   container.addEventListener('click', (event) => {
+    if (!comparisonIsRendered) return;
     const member = event.target.closest('[data-move]');
     if (member === null || member.dataset.minorMove === 'true') {
       if (currentViewIsSplit() && container !== elements.diffOutput) {
@@ -6375,6 +6430,7 @@ function applyUrlState() {
 }
 
 applyUrlState();
+showPickerState();
 
 
 </script>

@@ -9,3 +9,7 @@ Cacycle, vendored as `src/wikeddiff.js`.
 ## Installation
 
 Download `compare-documents.html` and open it in a browser.
+
+## License
+
+MIT. The vendored diff engine is public domain.

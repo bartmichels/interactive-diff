@@ -1,5 +1,6 @@
 .file-whitelist
 .gitignore
+LICENSE
 README.md
 build.py
 compare-documents.html
