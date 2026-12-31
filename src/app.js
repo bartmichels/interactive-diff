@@ -812,6 +812,7 @@ async function compareWhenReady() {
   const readingAnchor = captureReadingAnchor();
   const splitView = currentViewIsSplit();
 
+  chromeUpdatesSuspended = true;
   showBusyIndicator('Comparing ' + oldWords.toLocaleString() + ' words against ' + newWords.toLocaleString() + '…');
   await nextPaint();
 
@@ -889,6 +890,9 @@ async function compareWhenReady() {
   } catch (error) {
     showPickerState();
     showError(error.message);
+  } finally {
+    syncChromeScrollBaselines();
+    chromeUpdatesSuspended = false;
   }
 }
 
@@ -990,6 +994,7 @@ let toolbarHiddenLimit = 0;
 let chromeHiddenAmount = 0;
 let chromeDrivingContainer = null;
 let chromeDrivingDeadline = 0;
+let chromeUpdatesSuspended = false;
 const lastKnownScrollTops = new WeakMap();
 
 function measureToolbarHiddenLimit() {
@@ -1023,10 +1028,17 @@ function containerDrivesChromeReveal(container) {
   return true;
 }
 
+function syncChromeScrollBaselines() {
+  for (const container of [elements.paneOld, elements.paneNew, elements.diffOutput]) {
+    lastKnownScrollTops.set(container, container.scrollTop);
+  }
+}
+
 function updateChromeRevealFromScroll(container) {
   const previous = lastKnownScrollTops.has(container) ? lastKnownScrollTops.get(container) : 0;
   const current = container.scrollTop;
   lastKnownScrollTops.set(container, current);
+  if (chromeUpdatesSuspended) return;
   if (current <= 0) {
     revealChrome();
     return;
