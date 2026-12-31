@@ -293,6 +293,7 @@ const elements = {
   toolbar: document.querySelector('.toolbar'),
   reportPanel: document.getElementById('reportPanel'),
   document: document.querySelector('.document'),
+  names: document.querySelector('.names'),
   unified: document.getElementById('unified'),
   diffOutput: document.getElementById('diffOutput'),
   panes: document.getElementById('panes'),
@@ -917,23 +918,25 @@ function highlightDropTarget(role) {
   }
 }
 
-elements.document.addEventListener('dragover', (event) => {
-  event.preventDefault();
-  highlightDropTarget(roleForDropPosition(event));
-});
+for (const dropRegion of [elements.names, elements.document]) {
+  dropRegion.addEventListener('dragover', (event) => {
+    event.preventDefault();
+    highlightDropTarget(roleForDropPosition(event));
+  });
 
-elements.document.addEventListener('dragleave', (event) => {
-  if (elements.document.contains(event.relatedTarget)) return;
-  highlightDropTarget(null);
-});
+  dropRegion.addEventListener('dragleave', (event) => {
+    if (dropRegion.contains(event.relatedTarget)) return;
+    highlightDropTarget(null);
+  });
 
-elements.document.addEventListener('drop', async (event) => {
-  event.preventDefault();
-  const role = roleForDropPosition(event);
-  highlightDropTarget(null);
-  const file = event.dataTransfer.files[0];
-  if (file !== undefined) await loadFileIntoRole(role, file);
-});
+  dropRegion.addEventListener('drop', async (event) => {
+    event.preventDefault();
+    const role = roleForDropPosition(event);
+    highlightDropTarget(null);
+    const file = event.dataTransfer.files[0];
+    if (file !== undefined) await loadFileIntoRole(role, file);
+  });
+}
 
 for (const ignoredDragEvent of ['dragover', 'drop']) {
   window.addEventListener(ignoredDragEvent, (event) => event.preventDefault());
@@ -949,7 +952,11 @@ async function swapDocumentRoles() {
 }
 
 for (const button of document.querySelectorAll('.swap')) {
-  button.addEventListener('click', swapDocumentRoles);
+  button.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    swapDocumentRoles();
+  });
 }
 
 const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');

@@ -152,35 +152,33 @@ body {
 .busy-text { font-size: 14.5px; color: var(--ink-muted); }
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation-duration: 2400ms; }
-  .toolbar-shell, .toolbar, .names { transition: none; }
+  .chrome, .chrome-inner { transition: none; }
 }
 
-.toolbar-shell {
+.chrome {
   flex: none;
   display: grid;
   grid-template-rows: 1fr;
   margin-top: 22px;
   transition: grid-template-rows var(--chrome-retraction), margin-top var(--chrome-retraction);
 }
-body.chrome-hidden .toolbar-shell {
+body.chrome-hidden .chrome {
   grid-template-rows: 0fr;
   margin-top: 0;
 }
+.chrome-inner {
+  overflow: hidden;
+  transition: opacity var(--chrome-retraction);
+}
+body.chrome-hidden .chrome-inner { opacity: 0; }
 .toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px 20px;
-  overflow: hidden;
   padding: 12px 0;
   background: var(--paper);
   border-bottom: 1px solid var(--line);
-  transition: padding var(--chrome-retraction), border-bottom-width var(--chrome-retraction);
-}
-body.chrome-hidden .toolbar {
-  padding-top: 0;
-  padding-bottom: 0;
-  border-bottom-width: 0;
 }
 .legend { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: 13px; color: var(--ink-muted); }
 .legend-item { display: inline-flex; align-items: center; gap: 7px; }
@@ -258,23 +256,16 @@ body.chrome-hidden .toolbar {
   background: transparent;
 }
 .names {
-  flex: none;
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 14px;
   width: 100%;
   max-width: 1400px;
-  margin: 0 auto 14px;
+  margin: 14px auto 0;
   height: var(--names-height);
-  overflow: hidden;
-  transition: height var(--chrome-retraction), margin-bottom var(--chrome-retraction);
 }
 body.split-view .names { max-width: none; }
-body.chrome-hidden .names {
-  height: 0;
-  margin-bottom: 0;
-}
 .names-half {
   display: flex;
   align-items: center;
@@ -287,6 +278,18 @@ body.chrome-hidden .names {
   border-radius: 10px;
   cursor: pointer;
   transition: border-color 120ms ease, background 120ms ease;
+}
+.names-half-swap {
+  display: none;
+  margin-left: auto;
+  width: 26px;
+  height: 26px;
+  font-size: 12px;
+  background: var(--surface);
+}
+@media (max-width: 899px) {
+  .names-swap { display: none; }
+  .names-half-swap { display: inline-flex; align-items: center; justify-content: center; }
 }
 .names-half:hover { background: var(--accent-soft); }
 .names-half.is-dragover { border-color: var(--accent); background: var(--accent-soft); }
