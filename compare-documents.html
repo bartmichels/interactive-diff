@@ -5608,7 +5608,6 @@ async function loadFileIntoRole(role, file) {
     return;
   }
   picker.meta.classList.remove('picker-error');
-  persistDocuments();
   await compareWhenReady();
 }
 
@@ -5972,51 +5971,6 @@ async function compareWhenReady() {
   }
 }
 
-const STORAGE_KEY = 'redline-documents-v1';
-const MAXIMUM_STORED_CHARACTERS = 4000000;
-
-function persistDocuments() {
-  const payload = {};
-  for (const role of ['old', 'new']) {
-    const entry = documentState[role];
-    if (entry !== null) payload[role] = { name: entry.name, text: entry.text };
-  }
-  try {
-    if (Object.keys(payload).length === 0) {
-      window.localStorage.removeItem(STORAGE_KEY);
-      return;
-    }
-    const serialized = JSON.stringify(payload);
-    if (serialized.length > MAXIMUM_STORED_CHARACTERS) return;
-    window.localStorage.setItem(STORAGE_KEY, serialized);
-  } catch (error) {
-    return;
-  }
-}
-
-async function restorePersistedDocuments() {
-  let serialized = null;
-  try {
-    serialized = window.localStorage.getItem(STORAGE_KEY);
-  } catch (error) {
-    return;
-  }
-  if (serialized === null) return;
-  let payload = null;
-  try {
-    payload = JSON.parse(serialized);
-  } catch (error) {
-    return;
-  }
-  for (const role of ['old', 'new']) {
-    const entry = payload[role];
-    if (entry === undefined || entry === null || typeof entry.text !== 'string') continue;
-    documentState[role] = { name: entry.name, text: entry.text, words: countWords(entry.text) };
-    describePicker(role);
-  }
-  await compareWhenReady();
-}
-
 for (const role of ['old', 'new']) {
   const picker = pickers[role];
   picker.input.addEventListener('change', async () => {
@@ -6043,7 +5997,6 @@ document.getElementById('swapVersions').addEventListener('click', async () => {
   documentState.new = previousOld;
   describePicker('old');
   describePicker('new');
-  persistDocuments();
   await compareWhenReady();
 });
 
@@ -6389,34 +6342,11 @@ const URL_STATE_FIELDS = [
   ['detail', 'settingDetail'],
 ];
 
-function currentScrollFraction() {
-  const container = renderedNewSideContainer();
-  if (container === null) return null;
-  if (container === elements.paneNew) {
-    const maximumScroll = container.scrollHeight - container.clientHeight;
-    return maximumScroll <= 0 ? 0 : container.scrollTop / maximumScroll;
-  }
-  const maximumScroll = document.documentElement.scrollHeight - window.innerHeight;
-  return maximumScroll <= 0 ? 0 : window.scrollY / maximumScroll;
-}
-
-function applyScrollFraction(fraction) {
-  const container = renderedNewSideContainer();
-  if (container === null) return;
-  if (container === elements.paneNew) {
-    container.scrollTop = Math.round(fraction * (container.scrollHeight - container.clientHeight));
-    return;
-  }
-  window.scrollTo(0, Math.round(fraction * (document.documentElement.scrollHeight - window.innerHeight)));
-}
-
 function writeUrlState() {
   const parameters = new URLSearchParams();
   for (const [key, groupId] of URL_STATE_FIELDS) parameters.set(key, segmentedValue(groupId));
   parameters.set('sync', scrollSyncIsEnabled ? 'on' : 'off');
   parameters.set('min', sensitivityControl.value);
-  const fraction = currentScrollFraction();
-  if (fraction !== null) parameters.set('at', fraction.toFixed(4));
   try {
     window.history.replaceState(null, '', '#' + parameters.toString());
   } catch (error) {
@@ -6442,32 +6372,9 @@ function applyUrlState() {
     sensitivityControl.value = minimum;
   }
   document.body.classList.toggle('dim-unchanged', segmentedValue('settingUnchanged') === 'dim');
-  const fraction = Number(parameters.get('at'));
-  return Number.isFinite(fraction) && fraction > 0 ? fraction : null;
 }
 
-let scrollStateTimer = null;
-
-function scheduleUrlStateWrite() {
-  if (scrollStateTimer !== null) window.clearTimeout(scrollStateTimer);
-  scrollStateTimer = window.setTimeout(() => {
-    scrollStateTimer = null;
-    writeUrlState();
-  }, 400);
-}
-
-window.addEventListener('scroll', scheduleUrlStateWrite, { passive: true });
-elements.paneNew.addEventListener('scroll', scheduleUrlStateWrite, { passive: true });
-
-const initialScrollFraction = applyUrlState();
-
-restorePersistedDocuments().then(() => {
-  if (initialScrollFraction === null) return;
-  window.setTimeout(() => {
-    applyScrollFraction(initialScrollFraction);
-    if (currentViewIsSplit() && scrollSyncEnabled()) followWithSynchronisedScroll(elements.paneNew, false);
-  }, 0);
-});
+applyUrlState();
 
 
 </script>

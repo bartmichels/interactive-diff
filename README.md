@@ -18,18 +18,10 @@ Side by side keeps both panes scrolled together, anchored on the shared line nea
 pointer, so the text under the cursor stays level on both sides. Moved blocks are left out
 of that anchoring. The link badge between the panes shows whether sync is on and toggles
 it; so does clicking anywhere in either pane, and turning sync on aligns the panes on the
-clicked line. Clicking a moved block jumps to its counterpart and turns sync off. Settings
-and the approximate reading position are kept in the URL fragment; the selected documents
-are kept in browser storage, so a refresh restores the comparison.
+clicked line. Clicking a moved block jumps to its counterpart and turns sync off.
+
+The settings are kept in the URL fragment. The documents themselves are never stored or
+uploaded, so a refresh starts from an empty picker.
 
 The diff engine is [wikEdDiff](https://en.wikipedia.org/wiki/User:Cacycle/diff) 1.2.4 by
 Cacycle, vendored as `src/wikeddiff.js`.
-
-## Build
-
-```
-./build.py
-```
-
-`compare-documents.html` is generated from the files in `src/`. Edit the sources, then
-rebuild; never edit the generated page.
