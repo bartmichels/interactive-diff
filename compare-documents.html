@@ -299,7 +299,7 @@ body:not(.split-view) .is-split-only { display: none; }
 .rail-empty { padding: 16px; font-size: 13.5px; color: var(--ink-faint); }
 
 .document { min-width: 0; }
-#diffOutput { max-width: 1100px; }
+#diffOutput { max-width: 1400px; }
 .panes {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -6529,7 +6529,10 @@ const initialScrollFraction = applyUrlState();
 
 restorePersistedDocuments().then(() => {
   if (initialScrollFraction === null) return;
-  window.requestAnimationFrame(() => applyScrollFraction(initialScrollFraction));
+  window.setTimeout(() => {
+    applyScrollFraction(initialScrollFraction);
+    if (currentViewIsSplit() && scrollSyncEnabled()) followWithSynchronisedScroll(elements.paneNew);
+  }, 0);
 });
 
 

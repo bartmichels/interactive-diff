@@ -1307,6 +1307,9 @@ const initialScrollFraction = applyUrlState();
 
 restorePersistedDocuments().then(() => {
   if (initialScrollFraction === null) return;
-  window.requestAnimationFrame(() => applyScrollFraction(initialScrollFraction));
+  window.setTimeout(() => {
+    applyScrollFraction(initialScrollFraction);
+    if (currentViewIsSplit() && scrollSyncEnabled()) followWithSynchronisedScroll(elements.paneNew);
+  }, 0);
 });
 
