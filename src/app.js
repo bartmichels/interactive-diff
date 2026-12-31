@@ -878,7 +878,7 @@ for (const role of ['old', 'new']) {
     picker.input.value = '';
     if (file !== undefined) await loadFileIntoRole(role, file);
   });
-  for (const target of [picker.pane, picker.unifiedHalf]) {
+  for (const target of [picker.pane]) {
     target.addEventListener('dragover', (event) => {
       event.preventDefault();
       target.classList.add('is-dragover');
@@ -891,6 +891,42 @@ for (const role of ['old', 'new']) {
       if (file !== undefined) await loadFileIntoRole(role, file);
     });
   }
+}
+
+function roleForUnifiedDrop(event) {
+  const bounds = elements.unified.getBoundingClientRect();
+  return event.clientX < bounds.left + bounds.width / 2 ? 'old' : 'new';
+}
+
+function highlightUnifiedDropTarget(role) {
+  for (const candidate of ['old', 'new']) {
+    const isTarget = candidate === role;
+    filePickers[candidate].unifiedHalf.classList.toggle('is-dragover', isTarget);
+    const placeholder = elements.diffOutput.querySelector('.pane-placeholder[for="' + filePickers[candidate].input.id + '"]');
+    if (placeholder !== null) placeholder.classList.toggle('is-dragover', isTarget);
+  }
+}
+
+elements.unified.addEventListener('dragover', (event) => {
+  event.preventDefault();
+  highlightUnifiedDropTarget(roleForUnifiedDrop(event));
+});
+
+elements.unified.addEventListener('dragleave', (event) => {
+  if (elements.unified.contains(event.relatedTarget)) return;
+  highlightUnifiedDropTarget(null);
+});
+
+elements.unified.addEventListener('drop', async (event) => {
+  event.preventDefault();
+  const role = roleForUnifiedDrop(event);
+  highlightUnifiedDropTarget(null);
+  const file = event.dataTransfer.files[0];
+  if (file !== undefined) await loadFileIntoRole(role, file);
+});
+
+for (const ignoredDragEvent of ['dragover', 'drop']) {
+  window.addEventListener(ignoredDragEvent, (event) => event.preventDefault());
 }
 
 async function swapDocumentRoles() {
