@@ -883,7 +883,6 @@ async function compareWhenReady() {
       wireMoveHovering(elements.paneOld);
       elements.paneOldName.textContent = documentState.old.name;
       elements.paneNewName.textContent = documentState.new.name;
-      buildPaneLinePairs();
     } else {
       elements.paneOld.replaceChildren();
       elements.paneNew.replaceChildren();
@@ -900,6 +899,7 @@ async function compareWhenReady() {
 
     hideSpinner();
     elements.reportPanel.classList.remove('is-hidden');
+    if (splitView) buildPaneLinePairs();
     restoreReadingAnchor(readingAnchor);
     writeUrlState();
   } catch (error) {
@@ -1037,6 +1037,7 @@ const MINIMUM_SYNC_LINE_LENGTH = 6;
 const MINIMUM_SYNC_LINE_SIMILARITY = 0.5;
 
 let paneLinePairs = [];
+let paneLinePairsAreCurrent = false;
 let hoveredPane = null;
 let followerAdjustmentDeadline = 0;
 
@@ -1178,7 +1179,10 @@ function matchLinesInOrder(newLines, oldLines) {
 
 function buildPaneLinePairs() {
   paneLinePairs = [];
+  paneLinePairsAreCurrent = false;
   if (elements.paneNew.firstElementChild === null || elements.paneOld.firstElementChild === null) return;
+  if (elements.paneNew.offsetParent === null) return;
+  paneLinePairsAreCurrent = true;
   const newLines = collectSyncLines(elements.paneNew);
   const oldLines = collectSyncLines(elements.paneOld);
   for (const pair of matchLinesInOrder(newLines, oldLines)) {
@@ -1229,6 +1233,7 @@ function centeringScrollTop(pane, top, bottom) {
 }
 
 function centreMatchedLineInBothPanes(sourcePane, pointerY) {
+  ensurePaneLinePairs();
   const sourceIsOld = sourcePane === elements.paneOld;
   const targetPane = sourceIsOld ? elements.paneNew : elements.paneOld;
   const sourceKey = sourceIsOld ? 'oldOffset' : 'newOffset';
@@ -1244,7 +1249,13 @@ function centreMatchedLineInBothPanes(sourcePane, pointerY) {
   return true;
 }
 
+function ensurePaneLinePairs() {
+  if (paneLinePairs.length > 0 || paneLinePairsAreCurrent) return;
+  buildPaneLinePairs();
+}
+
 function followWithSynchronisedScroll(sourcePane) {
+  ensurePaneLinePairs();
   const targetPane = sourcePane === elements.paneOld ? elements.paneNew : elements.paneOld;
   const sourceKey = sourcePane === elements.paneOld ? 'oldOffset' : 'newOffset';
   const targetKey = sourcePane === elements.paneOld ? 'newOffset' : 'oldOffset';
