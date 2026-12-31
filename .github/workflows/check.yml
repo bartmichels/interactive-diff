@@ -1,0 +1,19 @@
+name: check
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: validate-file-structure
+        uses: bartmichels/file-whitelist@c934f1aefed7812e5caa90257221f3d4f5b266f0 # v1.0.0
+
+      - name: forbid-comments
+        uses: bartmichels/no-comment@9210d1b5dc956a34a5397c9edc40fe05c68f9b03 # v0.0.3
+        with:
+          allow: src/wikeddiff.js compare-documents.html

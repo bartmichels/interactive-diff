@@ -82,6 +82,8 @@ body {
 }
 
 .page { max-width: none; margin: 0; padding: 0 clamp(14px, 1.6vw, 28px) 64px; }
+body.split-view .page { padding-bottom: 0; }
+body:not(.split-view) .is-split-only { display: none; }
 
 .appbar {
   display: flex;
@@ -311,6 +313,7 @@ body {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  height: calc(100vh - 4px);
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -347,9 +350,10 @@ body {
   min-width: 0;
 }
 .pane-body {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  max-height: calc(100vh - 58px);
   padding: clamp(14px, 1.8vw, 26px);
 }
 .pane .wikEdDiffFragment {

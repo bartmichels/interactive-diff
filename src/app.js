@@ -350,7 +350,17 @@ function applySegmentedChange(group) {
     document.body.classList.toggle('plain-moves', segmentedValue('settingMoves') === 'off');
     return;
   }
+  if (group.id === 'settingSync') return;
   compareWhenReady();
+}
+
+function setSegmentedValue(groupId, value) {
+  const group = document.getElementById(groupId);
+  if (group === null) return;
+  const segment = group.querySelector('.segment[data-value="' + value + '"]');
+  if (segment === null || segment.classList.contains('is-selected')) return;
+  selectSegment(group, segment);
+  writeUrlState();
 }
 
 function selectSegment(group, segment) {
@@ -553,6 +563,27 @@ function annotateMoves(container, minimumWords) {
   });
 }
 
+function wordsOf(text) {
+  return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+}
+
+function wordOverlapRatio(firstText, secondText) {
+  const firstWords = wordsOf(firstText);
+  const secondWords = wordsOf(secondText);
+  if (firstWords.length === 0 || secondWords.length === 0) return 0;
+  const remaining = new Map();
+  for (const word of secondWords) remaining.set(word, (remaining.get(word) || 0) + 1);
+  let shared = 0;
+  for (const word of firstWords) {
+    const available = remaining.get(word) || 0;
+    if (available > 0) {
+      remaining.set(word, available - 1);
+      shared += 1;
+    }
+  }
+  return shared / Math.max(firstWords.length, secondWords.length);
+}
+
 function commonPrefixLength(first, second) {
   const limit = Math.min(first.length, second.length);
   let index = 0;
@@ -576,6 +607,21 @@ function annotateCounterpartMoves(container, minimumWords, canonicalEntries) {
     }
     const required = Math.min(20, Math.max(6, Math.floor(candidate.text.length * 0.5)));
     if (bestEntry === null || bestScore < required) {
+      let similarEntry = null;
+      let similarity = 0;
+      for (const entry of canonicalEntries) {
+        if (taken.has(entry.position)) continue;
+        const overlap = wordOverlapRatio(candidate.text, entry.text);
+        if (overlap > similarity) {
+          similarity = overlap;
+          similarEntry = entry;
+        }
+      }
+      if (similarEntry !== null && similarity >= 0.45) {
+        taken.add(similarEntry.position);
+        stampMoveMembers(candidate.block, candidate.mark, similarEntry.position, candidate.direction, candidate.containsEdit);
+        continue;
+      }
       candidate.block.dataset.minorMove = 'true';
       if (candidate.mark !== null) candidate.mark.dataset.minorMove = 'true';
       continue;
@@ -657,22 +703,84 @@ function captureReadingAnchor() {
   return { phrase, offsetFromTop: anchorY - (insidePane ? containerRectangle.top : 0) };
 }
 
-function restoreReadingAnchor(anchor) {
-  if (anchor === null) return;
-  const container = renderedNewSideContainer();
-  if (container === null) return;
+function locatePhrase(container, phrase) {
   const { normalized, positions } = collectTextPositions(container);
-  let searchPhrase = anchor.phrase;
+  let searchPhrase = phrase;
   let index = normalized.indexOf(searchPhrase);
   while (index === -1 && searchPhrase.length > 14) {
     searchPhrase = searchPhrase.slice(0, Math.floor(searchPhrase.length * 0.7));
     index = normalized.indexOf(searchPhrase);
   }
-  if (index === -1) return;
+  if (index === -1) return null;
   const position = positions[index];
   const range = document.createRange();
   range.setStart(position.node, position.offset);
   range.setEnd(position.node, Math.min(position.offset + 1, position.node.nodeValue.length));
+  return range;
+}
+
+function locateUniquePhrase(container, phrase) {
+  if (phrase.length < 40) return null;
+  const { normalized, positions } = collectTextPositions(container);
+  const index = normalized.indexOf(phrase);
+  if (index === -1 || normalized.indexOf(phrase, index + 1) !== -1) return null;
+  return rangeAtTextIndex(positions, index);
+}
+
+function textIndexAtPoint(container, positions, x, y) {
+  const caret = caretAtPoint(x, y);
+  if (caret === null || caret.node.nodeType !== Node.TEXT_NODE) return -1;
+  if (!container.contains(caret.node)) return -1;
+  return positions.findIndex((position) => position.node === caret.node && position.offset >= caret.offset);
+}
+
+function rangeAtTextIndex(positions, index) {
+  const position = positions[index];
+  const range = document.createRange();
+  range.setStart(position.node, position.offset);
+  range.setEnd(position.node, Math.min(position.offset + 1, position.node.nodeValue.length));
+  return range;
+}
+
+const SHARED_TEXT_SEARCH_OFFSETS = [0, 70, -70, 160, -160, 300, -300, 500, -500, 800, -800];
+
+function firstTextIndexInside(positions, element) {
+  if (element === null) return -1;
+  return positions.findIndex((position) => element.contains(position.node));
+}
+
+function alignPanesAtPoint(sourcePane, targetPane, pointerX, pointerY, options) {
+  const settings = options || {};
+  const source = collectTextPositions(sourcePane);
+  let caretIndex = textIndexAtPoint(sourcePane, source.positions, pointerX, pointerY);
+  if (caretIndex === -1) caretIndex = firstTextIndexInside(source.positions, settings.fallbackElement || null);
+  if (caretIndex === -1) return false;
+  for (const offset of SHARED_TEXT_SEARCH_OFFSETS) {
+    const index = caretIndex + offset;
+    if (index < 0 || index >= source.positions.length) continue;
+    if (settings.avoidMovedText === true && sitsInsideMovedBlock(source.positions[index])) continue;
+    const phrase = source.normalized.slice(index, index + 90).trim();
+    if (phrase.length < 16) continue;
+    const targetRange = settings.avoidMovedText === true
+      ? locateUniquePhrase(targetPane, phrase)
+      : locatePhrase(targetPane, phrase);
+    if (targetRange === null) continue;
+    const sourceTop = rangeAtTextIndex(source.positions, index).getBoundingClientRect().top;
+    const correction = Math.round(targetRange.getBoundingClientRect().top - sourceTop);
+    if (Math.abs(correction) < 2) return true;
+    followerAdjustmentDeadline = performance.now() + 150;
+    targetPane.scrollTop += correction;
+    return true;
+  }
+  return false;
+}
+
+function restoreReadingAnchor(anchor) {
+  if (anchor === null) return;
+  const container = renderedNewSideContainer();
+  if (container === null) return;
+  const range = locatePhrase(container, anchor.phrase);
+  if (range === null) return;
   const rectangle = range.getBoundingClientRect();
   if (container === elements.paneNew) {
     const containerRectangle = container.getBoundingClientRect();
@@ -766,6 +874,7 @@ async function compareWhenReady() {
     await nextPaint();
 
     let moveEntries = [];
+    document.body.classList.toggle('split-view', splitView);
     if (splitView) {
       elements.diffOutput.replaceChildren();
       elements.diffOutput.classList.add('is-hidden');
@@ -780,6 +889,7 @@ async function compareWhenReady() {
       wireMoveHovering(elements.paneOld);
       elements.paneOldName.textContent = documentState.old.name;
       elements.paneNewName.textContent = documentState.new.name;
+      buildPaneAnchors();
     } else {
       elements.paneOld.replaceChildren();
       elements.paneNew.replaceChildren();
@@ -797,6 +907,7 @@ async function compareWhenReady() {
     hideSpinner();
     elements.reportPanel.classList.remove('is-hidden');
     restoreReadingAnchor(readingAnchor);
+    writeUrlState();
   } catch (error) {
     elements.reportPanel.classList.add('is-hidden');
     showError(error.message);
@@ -911,10 +1022,132 @@ function revealMoveRow(position) {
   flashElement(row);
 }
 
+function scrollSyncEnabled() {
+  return segmentedValue('settingSync') === 'on';
+}
+
+const PANE_ANCHOR_STEP = 400;
+const PANE_ANCHOR_PHRASE_LENGTH = 90;
+
+let paneAnchors = [];
+let hoveredPane = null;
+let followerAdjustmentDeadline = 0;
+
+function offsetWithinPane(pane, position) {
+  const range = rangeAtTextIndex([position], 0);
+  return Math.round(range.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop);
+}
+
+function sitsInsideMovedBlock(position) {
+  const parent = position.node.parentElement;
+  return parent !== null && parent.closest('[data-move]') !== null;
+}
+
+function buildPaneAnchors() {
+  paneAnchors = [];
+  if (elements.paneNew.firstElementChild === null || elements.paneOld.firstElementChild === null) return;
+  const newSide = collectTextPositions(elements.paneNew);
+  const oldSide = collectTextPositions(elements.paneOld);
+  let lastOldOffset = -1;
+  for (let index = 0; index + PANE_ANCHOR_PHRASE_LENGTH < newSide.normalized.length; index += PANE_ANCHOR_STEP) {
+    const phrase = newSide.normalized.slice(index, index + PANE_ANCHOR_PHRASE_LENGTH);
+    if (phrase.trim().length < 40) continue;
+    if (sitsInsideMovedBlock(newSide.positions[index])) continue;
+    const oldIndex = oldSide.normalized.indexOf(phrase);
+    if (oldIndex === -1 || oldSide.normalized.indexOf(phrase, oldIndex + 1) !== -1) continue;
+    if (sitsInsideMovedBlock(oldSide.positions[oldIndex])) continue;
+    const newOffset = offsetWithinPane(elements.paneNew, newSide.positions[index]);
+    const oldOffset = offsetWithinPane(elements.paneOld, oldSide.positions[oldIndex]);
+    if (oldOffset <= lastOldOffset) continue;
+    lastOldOffset = oldOffset;
+    paneAnchors.push({ newOffset, oldOffset });
+  }
+}
+
+function interpolateOffset(anchors, sourceKey, targetKey, sourceOffset) {
+  if (anchors.length === 0) return null;
+  if (sourceOffset <= anchors[0][sourceKey]) {
+    return anchors[0][targetKey] + (sourceOffset - anchors[0][sourceKey]);
+  }
+  const last = anchors[anchors.length - 1];
+  if (sourceOffset >= last[sourceKey]) {
+    return last[targetKey] + (sourceOffset - last[sourceKey]);
+  }
+  let low = 0;
+  let high = anchors.length - 1;
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+    if (anchors[middle][sourceKey] <= sourceOffset) low = middle;
+    else high = middle;
+  }
+  const span = anchors[high][sourceKey] - anchors[low][sourceKey];
+  if (span <= 0) return anchors[low][targetKey];
+  const progress = (sourceOffset - anchors[low][sourceKey]) / span;
+  return anchors[low][targetKey] + progress * (anchors[high][targetKey] - anchors[low][targetKey]);
+}
+
+let synchronisationRefinementTimer = null;
+
+function scheduleSynchronisationRefinement(sourcePane) {
+  if (synchronisationRefinementTimer !== null) window.clearTimeout(synchronisationRefinementTimer);
+  synchronisationRefinementTimer = window.setTimeout(() => {
+    synchronisationRefinementTimer = null;
+    if (!currentViewIsSplit() || !scrollSyncEnabled()) return;
+    const targetPane = sourcePane === elements.paneOld ? elements.paneNew : elements.paneOld;
+    const sourceRectangle = sourcePane.getBoundingClientRect();
+    alignPanesAtPoint(
+      sourcePane,
+      targetPane,
+      sourceRectangle.left + sourceRectangle.width / 2,
+      sourceRectangle.top + 24,
+      { avoidMovedText: true },
+    );
+  }, 120);
+}
+
+function followWithSynchronisedScroll(sourcePane) {
+  const targetPane = sourcePane === elements.paneOld ? elements.paneNew : elements.paneOld;
+  const sourceKey = sourcePane === elements.paneOld ? 'oldOffset' : 'newOffset';
+  const targetKey = sourcePane === elements.paneOld ? 'newOffset' : 'oldOffset';
+  let desired = interpolateOffset(paneAnchors, sourceKey, targetKey, sourcePane.scrollTop);
+  if (desired === null) {
+    const sourceRoom = sourcePane.scrollHeight - sourcePane.clientHeight;
+    const targetRoom = targetPane.scrollHeight - targetPane.clientHeight;
+    if (sourceRoom <= 0 || targetRoom <= 0) return;
+    desired = (sourcePane.scrollTop / sourceRoom) * targetRoom;
+  }
+  const clamped = Math.max(0, Math.min(Math.round(desired), targetPane.scrollHeight - targetPane.clientHeight));
+  if (Math.abs(clamped - targetPane.scrollTop) < 2) return;
+  followerAdjustmentDeadline = performance.now() + 150;
+  targetPane.scrollTop = clamped;
+}
+
+for (const pane of [elements.paneOld, elements.paneNew]) {
+  pane.addEventListener('pointerenter', () => { hoveredPane = pane; });
+  pane.addEventListener('pointerdown', () => { hoveredPane = pane; });
+  pane.addEventListener('wheel', () => { hoveredPane = pane; }, { passive: true });
+  pane.addEventListener('pointerleave', () => { if (hoveredPane === pane) hoveredPane = null; });
+  pane.addEventListener('scroll', () => {
+    if (!currentViewIsSplit() || !scrollSyncEnabled()) return;
+    if (hoveredPane !== null && hoveredPane !== pane) return;
+    if (hoveredPane === null && performance.now() < followerAdjustmentDeadline) return;
+    followWithSynchronisedScroll(pane);
+    scheduleSynchronisationRefinement(pane);
+  }, { passive: true });
+}
+
 for (const container of [elements.diffOutput, elements.paneOld, elements.paneNew]) {
   container.addEventListener('click', (event) => {
     const member = event.target.closest('[data-move]');
-    if (member === null || member.dataset.minorMove === 'true') return;
+    if (member === null || member.dataset.minorMove === 'true') {
+      if (currentViewIsSplit() && container !== elements.diffOutput) {
+        const targetPane = container === elements.paneOld ? elements.paneNew : elements.paneOld;
+        alignPanesAtPoint(container, targetPane, event.clientX, event.clientY, { fallbackElement: event.target.closest('*') });
+        setSegmentedValue('settingSync', scrollSyncEnabled() ? 'off' : 'on');
+      }
+      return;
+    }
+    if (currentViewIsSplit()) setSegmentedValue('settingSync', 'off');
     const position = member.dataset.move;
     if (currentViewIsSplit()) {
       const otherPane = container === elements.paneOld ? elements.paneNew : elements.paneOld;
@@ -993,6 +1226,7 @@ elements.panes.addEventListener('wheel', (event) => {
 
 const URL_STATE_FIELDS = [
   ['view', 'settingView'],
+  ['sync', 'settingSync'],
   ['scope', 'settingScope'],
   ['unchanged', 'settingUnchanged'],
   ['moves', 'settingMoves'],
@@ -1045,6 +1279,7 @@ function applyUrlState() {
     selectSegment(group, segment);
   }
   setRailCollapsed(parameters.get('rail') === 'collapsed');
+  document.body.classList.toggle('split-view', segmentedValue('settingView') === 'split');
   const minimum = parameters.get('min');
   if (minimum !== null && Array.from(sensitivityControl.options).some((option) => option.value === minimum)) {
     sensitivityControl.value = minimum;

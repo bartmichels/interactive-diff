@@ -1,0 +1,10 @@
+.file-whitelist
+README.md
+build.py
+compare-documents.html
+src/
+    *.html
+    *.js
+.github/
+    workflows/
+        *.yml
