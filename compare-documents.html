@@ -6085,6 +6085,8 @@ async function compareWhenReady() {
   const readingAnchor = captureReadingAnchor();
   const splitView = currentViewIsSplit();
 
+  chromeUpdatesSuspended = true;
+  cancelChromeSnap();
   showBusyIndicator('Comparing ' + oldWords.toLocaleString() + ' words against ' + newWords.toLocaleString() + '…');
   await nextPaint();
 
@@ -6162,6 +6164,14 @@ async function compareWhenReady() {
   } catch (error) {
     showPickerState();
     showError(error.message);
+  } finally {
+    syncChromeScrollBaselines();
+    const resumeChromeUpdates = () => {
+      syncChromeScrollBaselines();
+      chromeUpdatesSuspended = false;
+    };
+    window.requestAnimationFrame(resumeChromeUpdates);
+    window.setTimeout(resumeChromeUpdates, 120);
   }
 }
 
@@ -6263,6 +6273,12 @@ let toolbarHiddenLimit = 0;
 let chromeHiddenAmount = 0;
 let chromeDrivingContainer = null;
 let chromeDrivingDeadline = 0;
+let chromeUpdatesSuspended = false;
+let chromeSnapTimer = 0;
+let chromeSnapAnimation = 0;
+
+const CHROME_SNAP_DELAY = 140;
+const CHROME_SNAP_DURATION = 180;
 const lastKnownScrollTops = new WeakMap();
 
 function measureToolbarHiddenLimit() {
@@ -6271,18 +6287,23 @@ function measureToolbarHiddenLimit() {
   toolbarHiddenLimit = elements.toolbar.offsetHeight + restingTop;
 }
 
+function chromeHiddenLimit() {
+  return toolbarHiddenLimit + NAMES_HEIGHT;
+}
+
 function applyChromeReveal() {
-  chromeHiddenAmount = Math.max(0, Math.min(chromeHiddenAmount, toolbarHiddenLimit + NAMES_HEIGHT));
-  const toolbarHidden = Math.min(chromeHiddenAmount, toolbarHiddenLimit);
-  const namesHidden = Math.min(Math.max(chromeHiddenAmount - toolbarHiddenLimit, 0), NAMES_HEIGHT);
+  const limit = chromeHiddenLimit();
+  chromeHiddenAmount = Math.max(0, Math.min(chromeHiddenAmount, limit));
+  const hiddenFraction = limit === 0 ? 0 : chromeHiddenAmount / limit;
   const rootStyle = document.documentElement.style;
-  rootStyle.setProperty('--toolbar-hidden', toolbarHidden + 'px');
-  rootStyle.setProperty('--names-progress', String(1 - namesHidden / NAMES_HEIGHT));
-  document.body.classList.toggle('names-hidden', namesHidden >= NAMES_HEIGHT);
+  rootStyle.setProperty('--toolbar-hidden', toolbarHiddenLimit * hiddenFraction + 'px');
+  rootStyle.setProperty('--names-progress', String(1 - hiddenFraction));
+  document.body.classList.toggle('names-hidden', hiddenFraction >= 1);
   positionScrollSyncIndicator();
 }
 
 function revealChrome() {
+  cancelChromeSnap();
   chromeHiddenAmount = 0;
   applyChromeReveal();
 }
@@ -6296,10 +6317,51 @@ function containerDrivesChromeReveal(container) {
   return true;
 }
 
+function nearestChromeRestingAmount() {
+  const limit = chromeHiddenLimit();
+  return chromeHiddenAmount * 2 >= limit ? limit : 0;
+}
+
+function cancelChromeSnap() {
+  window.clearTimeout(chromeSnapTimer);
+  window.cancelAnimationFrame(chromeSnapAnimation);
+}
+
+function animateChromeTowards(target) {
+  cancelChromeSnap();
+  if (reducedMotionQuery.matches) {
+    chromeHiddenAmount = target;
+    applyChromeReveal();
+    return;
+  }
+  const start = chromeHiddenAmount;
+  const startedAt = performance.now();
+  const step = (now) => {
+    const progress = Math.min(1, (now - startedAt) / CHROME_SNAP_DURATION);
+    const eased = progress * (2 - progress);
+    chromeHiddenAmount = start + (target - start) * eased;
+    applyChromeReveal();
+    if (progress < 1) chromeSnapAnimation = window.requestAnimationFrame(step);
+  };
+  chromeSnapAnimation = window.requestAnimationFrame(step);
+}
+
+function scheduleChromeSnap() {
+  window.clearTimeout(chromeSnapTimer);
+  chromeSnapTimer = window.setTimeout(() => animateChromeTowards(nearestChromeRestingAmount()), CHROME_SNAP_DELAY);
+}
+
+function syncChromeScrollBaselines() {
+  for (const container of [elements.paneOld, elements.paneNew, elements.diffOutput]) {
+    lastKnownScrollTops.set(container, container.scrollTop);
+  }
+}
+
 function updateChromeRevealFromScroll(container) {
   const previous = lastKnownScrollTops.has(container) ? lastKnownScrollTops.get(container) : 0;
   const current = container.scrollTop;
   lastKnownScrollTops.set(container, current);
+  if (chromeUpdatesSuspended) return;
   if (current <= 0) {
     revealChrome();
     return;
@@ -6307,8 +6369,10 @@ function updateChromeRevealFromScroll(container) {
   if (current >= container.scrollHeight - container.clientHeight - 1) return;
   const delta = current - previous;
   if (delta === 0) return;
+  cancelChromeSnap();
   chromeHiddenAmount += delta;
   applyChromeReveal();
+  scheduleChromeSnap();
 }
 
 elements.diffOutput.addEventListener('scroll', () => {
