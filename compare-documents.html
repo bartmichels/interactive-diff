@@ -5989,14 +5989,6 @@ function locatePhrase(container, phrase) {
   return range;
 }
 
-function locateUniquePhrase(container, phrase) {
-  if (phrase.length < 40) return null;
-  const { normalized, positions } = collectTextPositions(container);
-  const index = normalized.indexOf(phrase);
-  if (index === -1 || normalized.indexOf(phrase, index + 1) !== -1) return null;
-  return rangeAtTextIndex(positions, index);
-}
-
 function textIndexAtPoint(container, positions, x, y) {
   const caret = caretAtPoint(x, y);
   if (caret === null || caret.node.nodeType !== Node.TEXT_NODE) return -1;
@@ -6031,9 +6023,7 @@ function alignPanesAtPoint(sourcePane, targetPane, pointerX, pointerY, options) 
     if (settings.avoidMovedText === true && sitsInsideMovedBlock(source.positions[index])) continue;
     const phrase = source.normalized.slice(index, index + 90).trim();
     if (phrase.length < 16) continue;
-    const targetRange = settings.avoidMovedText === true
-      ? locateUniquePhrase(targetPane, phrase)
-      : locatePhrase(targetPane, phrase);
+    const targetRange = locatePhrase(targetPane, phrase);
     if (targetRange === null) continue;
     const sourceTop = rangeAtTextIndex(source.positions, index).getBoundingClientRect().top;
     const correction = Math.round(targetRange.getBoundingClientRect().top - sourceTop);
@@ -6159,7 +6149,7 @@ async function compareWhenReady() {
       wireMoveHovering(elements.paneOld);
       elements.paneOldName.textContent = documentState.old.name;
       elements.paneNewName.textContent = documentState.new.name;
-      buildPaneAnchors();
+      buildPaneLinePairs();
     } else {
       elements.paneOld.replaceChildren();
       elements.paneNew.replaceChildren();
@@ -6309,16 +6299,20 @@ paneLink.addEventListener('click', () => {
   setSegmentedValue('settingSync', scrollSyncEnabled() ? 'off' : 'on');
 });
 
-const PANE_ANCHOR_STEP = 400;
-const PANE_ANCHOR_PHRASE_LENGTH = 90;
+const MINIMUM_SYNC_LINE_LENGTH = 6;
+const MINIMUM_SYNC_LINE_SIMILARITY = 0.5;
 
-let paneAnchors = [];
+let paneLinePairs = [];
 let hoveredPane = null;
 let followerAdjustmentDeadline = 0;
 
-function offsetWithinPane(pane, position) {
-  const range = rangeAtTextIndex([position], 0);
-  return Math.round(range.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop);
+function lineExtentWithinPane(pane, line) {
+  const range = document.createRange();
+  range.setStart(line.position.node, line.position.offset);
+  range.setEnd(line.endPosition.node, Math.min(line.endPosition.offset + 1, line.endPosition.node.nodeValue.length));
+  const rectangle = range.getBoundingClientRect();
+  const paneTop = pane.getBoundingClientRect().top - pane.scrollTop;
+  return { top: Math.round(rectangle.top - paneTop), bottom: Math.round(rectangle.bottom - paneTop) };
 }
 
 function sitsInsideMovedBlock(position) {
@@ -6326,79 +6320,202 @@ function sitsInsideMovedBlock(position) {
   return parent !== null && parent.closest('[data-move]') !== null;
 }
 
-function buildPaneAnchors() {
-  paneAnchors = [];
-  if (elements.paneNew.firstElementChild === null || elements.paneOld.firstElementChild === null) return;
-  const newSide = collectTextPositions(elements.paneNew);
-  const oldSide = collectTextPositions(elements.paneOld);
-  let lastOldOffset = -1;
-  for (let index = 0; index + PANE_ANCHOR_PHRASE_LENGTH < newSide.normalized.length; index += PANE_ANCHOR_STEP) {
-    const phrase = newSide.normalized.slice(index, index + PANE_ANCHOR_PHRASE_LENGTH);
-    if (phrase.trim().length < 40) continue;
-    if (sitsInsideMovedBlock(newSide.positions[index])) continue;
-    const oldIndex = oldSide.normalized.indexOf(phrase);
-    if (oldIndex === -1 || oldSide.normalized.indexOf(phrase, oldIndex + 1) !== -1) continue;
-    if (sitsInsideMovedBlock(oldSide.positions[oldIndex])) continue;
-    const newOffset = offsetWithinPane(elements.paneNew, newSide.positions[index]);
-    const oldOffset = offsetWithinPane(elements.paneOld, oldSide.positions[oldIndex]);
-    if (oldOffset <= lastOldOffset) continue;
-    lastOldOffset = oldOffset;
-    paneAnchors.push({ newOffset, oldOffset });
+function collectSyncLines(container) {
+  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      const parent = node.parentElement;
+      if (parent === null) return NodeFilter.FILTER_REJECT;
+      if (parent.closest('.wikEdDiffDelete') !== null) return NodeFilter.FILTER_REJECT;
+      if (parent.offsetParent === null) return NodeFilter.FILTER_REJECT;
+      return NodeFilter.FILTER_ACCEPT;
+    },
+  });
+  const lines = [];
+  let text = '';
+  let startPosition = null;
+  let endPosition = null;
+  let touchesMovedBlock = false;
+  const finishLine = () => {
+    const normalized = text.replace(/\s+/g, ' ').trim();
+    if (normalized.length >= MINIMUM_SYNC_LINE_LENGTH && startPosition !== null && !touchesMovedBlock) {
+      lines.push({ text: normalized, position: startPosition, endPosition });
+    }
+    text = '';
+    startPosition = null;
+    endPosition = null;
+    touchesMovedBlock = false;
+  };
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    const value = node.nodeValue;
+    const insideMovedBlock = node.parentElement.closest('[data-move]') !== null;
+    for (let offset = 0; offset < value.length; offset += 1) {
+      const character = value[offset];
+      if (character === '\n') {
+        finishLine();
+        continue;
+      }
+      if (insideMovedBlock) touchesMovedBlock = true;
+      if (!/\s/.test(character)) {
+        if (startPosition === null) startPosition = { node, offset };
+        endPosition = { node, offset };
+      }
+      text += character;
+    }
+  }
+  finishLine();
+  return lines;
+}
+
+function longestIncreasingSubsequence(values) {
+  const previous = new Array(values.length).fill(-1);
+  const tails = [];
+  for (let index = 0; index < values.length; index += 1) {
+    let low = 0;
+    let high = tails.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (values[tails[middle]] < values[index]) low = middle + 1;
+      else high = middle;
+    }
+    if (low > 0) previous[index] = tails[low - 1];
+    tails[low] = index;
+  }
+  const chain = [];
+  let cursor = tails.length === 0 ? -1 : tails[tails.length - 1];
+  while (cursor !== -1) {
+    chain.push(cursor);
+    cursor = previous[cursor];
+  }
+  return chain.reverse();
+}
+
+function uniqueLineIndexByText(lines) {
+  const byText = new Map();
+  for (let index = 0; index < lines.length; index += 1) {
+    const existing = byText.get(lines[index].text);
+    byText.set(lines[index].text, existing === undefined ? index : -1);
+  }
+  return byText;
+}
+
+function matchEditedLines(newLines, oldLines, newStart, newEnd, oldStart, oldEnd, collected) {
+  let oldCursor = oldStart;
+  for (let newIndex = newStart; newIndex < newEnd; newIndex += 1) {
+    let bestIndex = -1;
+    let bestScore = MINIMUM_SYNC_LINE_SIMILARITY;
+    for (let oldIndex = oldCursor; oldIndex < oldEnd; oldIndex += 1) {
+      const score = wordOverlapRatio(newLines[newIndex].text, oldLines[oldIndex].text);
+      if (score > bestScore) {
+        bestScore = score;
+        bestIndex = oldIndex;
+      }
+    }
+    if (bestIndex === -1) continue;
+    collected.push({ newIndex, oldIndex: bestIndex });
+    oldCursor = bestIndex + 1;
   }
 }
 
-function interpolateOffset(anchors, sourceKey, targetKey, sourceOffset) {
-  if (anchors.length === 0) return null;
-  if (sourceOffset <= anchors[0][sourceKey]) {
-    return anchors[0][targetKey] + (sourceOffset - anchors[0][sourceKey]);
+function matchLinesInOrder(newLines, oldLines) {
+  const uniqueOld = uniqueLineIndexByText(oldLines);
+  const uniqueNew = uniqueLineIndexByText(newLines);
+  const identical = [];
+  for (let newIndex = 0; newIndex < newLines.length; newIndex += 1) {
+    const text = newLines[newIndex].text;
+    if (uniqueNew.get(text) !== newIndex) continue;
+    const oldIndex = uniqueOld.get(text);
+    if (oldIndex === undefined || oldIndex === -1) continue;
+    identical.push({ newIndex, oldIndex });
   }
-  const last = anchors[anchors.length - 1];
-  if (sourceOffset >= last[sourceKey]) {
-    return last[targetKey] + (sourceOffset - last[sourceKey]);
+  const ordered = longestIncreasingSubsequence(identical.map((pair) => pair.oldIndex))
+    .map((position) => identical[position]);
+  const pairs = [];
+  let previousNewIndex = -1;
+  let previousOldIndex = -1;
+  for (const anchor of ordered.concat([{ newIndex: newLines.length, oldIndex: oldLines.length }])) {
+    matchEditedLines(newLines, oldLines, previousNewIndex + 1, anchor.newIndex, previousOldIndex + 1, anchor.oldIndex, pairs);
+    if (anchor.newIndex < newLines.length) pairs.push(anchor);
+    previousNewIndex = anchor.newIndex;
+    previousOldIndex = anchor.oldIndex;
   }
+  return pairs;
+}
+
+function buildPaneLinePairs() {
+  paneLinePairs = [];
+  if (elements.paneNew.firstElementChild === null || elements.paneOld.firstElementChild === null) return;
+  const newLines = collectSyncLines(elements.paneNew);
+  const oldLines = collectSyncLines(elements.paneOld);
+  for (const pair of matchLinesInOrder(newLines, oldLines)) {
+    const newExtent = lineExtentWithinPane(elements.paneNew, newLines[pair.newIndex]);
+    const oldExtent = lineExtentWithinPane(elements.paneOld, oldLines[pair.oldIndex]);
+    paneLinePairs.push({
+      newOffset: newExtent.top,
+      newBottom: newExtent.bottom,
+      oldOffset: oldExtent.top,
+      oldBottom: oldExtent.bottom,
+    });
+  }
+}
+
+function anchorPairForViewport(sourceKey, scrollTop, viewportHeight) {
+  if (paneLinePairs.length === 0) return null;
   let low = 0;
-  let high = anchors.length - 1;
-  while (high - low > 1) {
-    const middle = Math.floor((low + high) / 2);
-    if (anchors[middle][sourceKey] <= sourceOffset) low = middle;
+  let high = paneLinePairs.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (paneLinePairs[middle][sourceKey] < scrollTop) low = middle + 1;
     else high = middle;
   }
-  const span = anchors[high][sourceKey] - anchors[low][sourceKey];
-  if (span <= 0) return anchors[low][targetKey];
-  const progress = (sourceOffset - anchors[low][sourceKey]) / span;
-  return anchors[low][targetKey] + progress * (anchors[high][targetKey] - anchors[low][targetKey]);
+  const firstBelowTop = low < paneLinePairs.length ? paneLinePairs[low] : null;
+  if (firstBelowTop !== null && firstBelowTop[sourceKey] - scrollTop <= viewportHeight) return firstBelowTop;
+  const lastAboveTop = low > 0 ? paneLinePairs[low - 1] : null;
+  if (firstBelowTop === null) return lastAboveTop;
+  if (lastAboveTop === null) return firstBelowTop;
+  return scrollTop - lastAboveTop[sourceKey] <= firstBelowTop[sourceKey] - scrollTop ? lastAboveTop : firstBelowTop;
 }
 
-let synchronisationRefinementTimer = null;
+const LINE_CLICK_TOLERANCE = 10;
 
-function scheduleSynchronisationRefinement(sourcePane) {
-  if (synchronisationRefinementTimer !== null) window.clearTimeout(synchronisationRefinementTimer);
-  synchronisationRefinementTimer = window.setTimeout(() => {
-    synchronisationRefinementTimer = null;
-    if (!currentViewIsSplit() || !scrollSyncEnabled()) return;
-    const targetPane = sourcePane === elements.paneOld ? elements.paneNew : elements.paneOld;
-    const sourceRectangle = sourcePane.getBoundingClientRect();
-    alignPanesAtPoint(
-      sourcePane,
-      targetPane,
-      sourceRectangle.left + sourceRectangle.width / 2,
-      sourceRectangle.top + 24,
-      { avoidMovedText: true },
-    );
-  }, 120);
+let manualAlignmentDeadline = 0;
+
+function pairAtPaneOffset(sourceKey, bottomKey, offsetWithinContent) {
+  for (const pair of paneLinePairs) {
+    if (offsetWithinContent < pair[sourceKey] - LINE_CLICK_TOLERANCE) return null;
+    if (offsetWithinContent <= pair[bottomKey] + LINE_CLICK_TOLERANCE) return pair;
+  }
+  return null;
+}
+
+function centeringScrollTop(pane, top, bottom) {
+  const extent = Math.min(bottom - top, pane.clientHeight * 0.6);
+  const desired = Math.round(top - (pane.clientHeight - extent) / 2);
+  return Math.max(0, Math.min(desired, pane.scrollHeight - pane.clientHeight));
+}
+
+function centreMatchedLineInBothPanes(sourcePane, pointerY) {
+  const sourceIsOld = sourcePane === elements.paneOld;
+  const targetPane = sourceIsOld ? elements.paneNew : elements.paneOld;
+  const sourceKey = sourceIsOld ? 'oldOffset' : 'newOffset';
+  const sourceBottomKey = sourceIsOld ? 'oldBottom' : 'newBottom';
+  const targetKey = sourceIsOld ? 'newOffset' : 'oldOffset';
+  const targetBottomKey = sourceIsOld ? 'newBottom' : 'oldBottom';
+  const offsetWithinContent = pointerY - sourcePane.getBoundingClientRect().top + sourcePane.scrollTop;
+  const pair = pairAtPaneOffset(sourceKey, sourceBottomKey, offsetWithinContent);
+  if (pair === null) return false;
+  manualAlignmentDeadline = performance.now() + 400;
+  sourcePane.scrollTop = centeringScrollTop(sourcePane, pair[sourceKey], pair[sourceBottomKey]);
+  targetPane.scrollTop = centeringScrollTop(targetPane, pair[targetKey], pair[targetBottomKey]);
+  return true;
 }
 
 function followWithSynchronisedScroll(sourcePane) {
   const targetPane = sourcePane === elements.paneOld ? elements.paneNew : elements.paneOld;
   const sourceKey = sourcePane === elements.paneOld ? 'oldOffset' : 'newOffset';
   const targetKey = sourcePane === elements.paneOld ? 'newOffset' : 'oldOffset';
-  let desired = interpolateOffset(paneAnchors, sourceKey, targetKey, sourcePane.scrollTop);
-  if (desired === null) {
-    const sourceRoom = sourcePane.scrollHeight - sourcePane.clientHeight;
-    const targetRoom = targetPane.scrollHeight - targetPane.clientHeight;
-    if (sourceRoom <= 0 || targetRoom <= 0) return;
-    desired = (sourcePane.scrollTop / sourceRoom) * targetRoom;
-  }
+  const anchor = anchorPairForViewport(sourceKey, sourcePane.scrollTop, sourcePane.clientHeight);
+  const desired = anchor === null ? 0 : anchor[targetKey] - (anchor[sourceKey] - sourcePane.scrollTop);
   const clamped = Math.max(0, Math.min(Math.round(desired), targetPane.scrollHeight - targetPane.clientHeight));
   if (Math.abs(clamped - targetPane.scrollTop) < 2) return;
   followerAdjustmentDeadline = performance.now() + 150;
@@ -6412,10 +6529,10 @@ for (const pane of [elements.paneOld, elements.paneNew]) {
   pane.addEventListener('pointerleave', () => { if (hoveredPane === pane) hoveredPane = null; });
   pane.addEventListener('scroll', () => {
     if (!currentViewIsSplit() || !scrollSyncEnabled()) return;
+    if (performance.now() < manualAlignmentDeadline) return;
     if (hoveredPane !== null && hoveredPane !== pane) return;
     if (hoveredPane === null && performance.now() < followerAdjustmentDeadline) return;
     followWithSynchronisedScroll(pane);
-    scheduleSynchronisationRefinement(pane);
   }, { passive: true });
 }
 
@@ -6425,7 +6542,12 @@ for (const container of [elements.diffOutput, elements.paneOld, elements.paneNew
     if (member === null || member.dataset.minorMove === 'true') {
       if (currentViewIsSplit() && container !== elements.diffOutput) {
         const targetPane = container === elements.paneOld ? elements.paneNew : elements.paneOld;
-        alignPanesAtPoint(container, targetPane, event.clientX, event.clientY, { fallbackElement: event.target.closest('*') });
+        if (!centreMatchedLineInBothPanes(container, event.clientY)) {
+          alignPanesAtPoint(container, targetPane, event.clientX, event.clientY, {
+            fallbackElement: event.target.closest('*'),
+            avoidMovedText: true,
+          });
+        }
         setSegmentedValue('settingSync', scrollSyncEnabled() ? 'off' : 'on');
       }
       return;
