@@ -813,6 +813,7 @@ async function compareWhenReady() {
   const splitView = currentViewIsSplit();
 
   chromeUpdatesSuspended = true;
+  cancelChromeSnap();
   showBusyIndicator('Comparing ' + oldWords.toLocaleString() + ' words against ' + newWords.toLocaleString() + '…');
   await nextPaint();
 
@@ -892,7 +893,12 @@ async function compareWhenReady() {
     showError(error.message);
   } finally {
     syncChromeScrollBaselines();
-    chromeUpdatesSuspended = false;
+    const resumeChromeUpdates = () => {
+      syncChromeScrollBaselines();
+      chromeUpdatesSuspended = false;
+    };
+    window.requestAnimationFrame(resumeChromeUpdates);
+    window.setTimeout(resumeChromeUpdates, 120);
   }
 }
 
@@ -995,6 +1001,11 @@ let chromeHiddenAmount = 0;
 let chromeDrivingContainer = null;
 let chromeDrivingDeadline = 0;
 let chromeUpdatesSuspended = false;
+let chromeSnapTimer = 0;
+let chromeSnapAnimation = 0;
+
+const CHROME_SNAP_DELAY = 140;
+const CHROME_SNAP_DURATION = 180;
 const lastKnownScrollTops = new WeakMap();
 
 function measureToolbarHiddenLimit() {
@@ -1015,6 +1026,7 @@ function applyChromeReveal() {
 }
 
 function revealChrome() {
+  cancelChromeSnap();
   chromeHiddenAmount = 0;
   applyChromeReveal();
 }
@@ -1026,6 +1038,40 @@ function containerDrivesChromeReveal(container) {
   chromeDrivingContainer = container;
   chromeDrivingDeadline = now + 200;
   return true;
+}
+
+function nearestChromeRestingAmount() {
+  const stops = [0, toolbarHiddenLimit, toolbarHiddenLimit + NAMES_HEIGHT];
+  return stops.reduce((best, stop) => (Math.abs(stop - chromeHiddenAmount) < Math.abs(best - chromeHiddenAmount) ? stop : best));
+}
+
+function cancelChromeSnap() {
+  window.clearTimeout(chromeSnapTimer);
+  window.cancelAnimationFrame(chromeSnapAnimation);
+}
+
+function animateChromeTowards(target) {
+  cancelChromeSnap();
+  if (reducedMotionQuery.matches) {
+    chromeHiddenAmount = target;
+    applyChromeReveal();
+    return;
+  }
+  const start = chromeHiddenAmount;
+  const startedAt = performance.now();
+  const step = (now) => {
+    const progress = Math.min(1, (now - startedAt) / CHROME_SNAP_DURATION);
+    const eased = progress * (2 - progress);
+    chromeHiddenAmount = start + (target - start) * eased;
+    applyChromeReveal();
+    if (progress < 1) chromeSnapAnimation = window.requestAnimationFrame(step);
+  };
+  chromeSnapAnimation = window.requestAnimationFrame(step);
+}
+
+function scheduleChromeSnap() {
+  window.clearTimeout(chromeSnapTimer);
+  chromeSnapTimer = window.setTimeout(() => animateChromeTowards(nearestChromeRestingAmount()), CHROME_SNAP_DELAY);
 }
 
 function syncChromeScrollBaselines() {
@@ -1046,8 +1092,10 @@ function updateChromeRevealFromScroll(container) {
   if (current >= container.scrollHeight - container.clientHeight - 1) return;
   const delta = current - previous;
   if (delta === 0) return;
+  cancelChromeSnap();
   chromeHiddenAmount += delta;
   applyChromeReveal();
+  scheduleChromeSnap();
 }
 
 elements.diffOutput.addEventListener('scroll', () => {
