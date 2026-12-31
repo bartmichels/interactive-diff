@@ -293,12 +293,14 @@ const elements = {
   spinnerPanel: document.getElementById('spinnerPanel'),
   spinnerText: document.getElementById('spinnerText'),
   reportPanel: document.getElementById('reportPanel'),
+  unified: document.getElementById('unified'),
   diffOutput: document.getElementById('diffOutput'),
   panes: document.getElementById('panes'),
   paneOld: document.getElementById('paneOld'),
   paneNew: document.getElementById('paneNew'),
   paneOldName: document.getElementById('paneOldName'),
   paneNewName: document.getElementById('paneNewName'),
+  placeholderTemplate: document.getElementById('panePlaceholder'),
 };
 
 const filePickers = {
@@ -306,19 +308,19 @@ const filePickers = {
     input: document.getElementById('inputOld'),
     pane: document.querySelector('.pane-old'),
     paneName: document.getElementById('paneOldName'),
-    chip: document.querySelector('.file-chip.is-old'),
-    chipName: document.getElementById('fileOldName'),
+    unifiedHalf: document.querySelector('.unified-head-half.is-old'),
+    unifiedName: document.getElementById('unifiedOldName'),
   },
   new: {
     input: document.getElementById('inputNew'),
     pane: document.querySelector('.pane-new'),
     paneName: document.getElementById('paneNewName'),
-    chip: document.querySelector('.file-chip.is-new'),
-    chipName: document.getElementById('fileNewName'),
+    unifiedHalf: document.querySelector('.unified-head-half.is-new'),
+    unifiedName: document.getElementById('unifiedNewName'),
   },
 };
 
-const EMPTY_PICKER_LABEL = 'click or drop .odt / .txt';
+const EMPTY_PICKER_LABEL = 'Select or drop a file';
 
 let comparisonIsRendered = false;
 
@@ -414,12 +416,12 @@ function nextPaint() {
 
 function labelPicker(role, text, state) {
   const picker = filePickers[role];
-  for (const label of [picker.paneName, picker.chipName]) {
+  for (const label of [picker.paneName, picker.unifiedName]) {
     label.textContent = text;
     label.classList.toggle('is-empty', state === 'empty');
     label.classList.toggle('is-error', state === 'error');
   }
-  picker.chip.classList.toggle('has-file', state === 'file');
+  picker.unifiedHalf.classList.toggle('has-file', state === 'file');
 }
 
 function describePicker(role) {
@@ -435,24 +437,48 @@ function documentsAreComplete() {
   return documentState.old !== null && documentState.new !== null;
 }
 
+function buildPickerPlaceholder(role, text) {
+  const placeholder = elements.placeholderTemplate.content.firstElementChild.cloneNode(true);
+  placeholder.setAttribute('for', filePickers[role].input.id);
+  placeholder.querySelector('.pane-placeholder-text').textContent = text;
+  return placeholder;
+}
+
+function buildUnchangedDocument(text) {
+  const fragment = document.createElement('div');
+  fragment.className = 'wikEdDiffFragment';
+  fragment.textContent = text;
+  return fragment;
+}
+
 function showPickerState() {
   comparisonIsRendered = false;
-  elements.diffOutput.replaceChildren();
-  elements.diffOutput.classList.add('is-hidden');
-  elements.panes.classList.remove('is-hidden');
+  const splitView = currentViewIsSplit();
+  document.body.classList.toggle('split-view', splitView);
+  elements.panes.classList.toggle('is-hidden', !splitView);
   elements.panes.classList.add('is-picking');
-  document.body.classList.add('split-view');
+  elements.unified.classList.toggle('is-hidden', splitView);
+  if (!splitView) {
+    elements.paneOld.replaceChildren();
+    elements.paneNew.replaceChildren();
+    const pickers = document.createElement('div');
+    pickers.className = 'unified-pickers';
+    for (const role of ['old', 'new']) {
+      const entry = documentState[role];
+      pickers.append(buildPickerPlaceholder(role, entry === null ? EMPTY_PICKER_LABEL : entry.name));
+    }
+    elements.diffOutput.replaceChildren(pickers);
+    return;
+  }
+  elements.diffOutput.replaceChildren();
   for (const role of ['old', 'new']) {
-    const picker = filePickers[role];
     const pane = role === 'old' ? elements.paneOld : elements.paneNew;
     const entry = documentState[role];
-    const placeholder = document.createElement('label');
-    placeholder.className = 'pane-placeholder';
-    placeholder.setAttribute('for', picker.input.id);
-    placeholder.textContent = entry === null
-      ? 'click here, the header, or drop a document to choose the ' + role + ' version'
-      : entry.words.toLocaleString() + ' words ready — waiting for the other version';
-    pane.replaceChildren(placeholder);
+    if (entry === null) {
+      pane.replaceChildren(buildPickerPlaceholder(role, EMPTY_PICKER_LABEL));
+      continue;
+    }
+    pane.replaceChildren(buildUnchangedDocument(entry.text));
   }
 }
 
@@ -787,8 +813,9 @@ async function compareWhenReady() {
       return new WikEdDiff().diff(first, second);
     };
 
-    const forwardMarkup = runDiff(documentState.old.text, documentState.new.text);
-    const reverseMarkup = splitView ? runDiff(documentState.new.text, documentState.old.text) : null;
+    const everythingIsUnchanged = diffSettings.fullDiff === true && documentState.old.text === documentState.new.text;
+    const forwardMarkup = everythingIsUnchanged ? null : runDiff(documentState.old.text, documentState.new.text);
+    const reverseMarkup = splitView && !everythingIsUnchanged ? runDiff(documentState.new.text, documentState.old.text) : null;
 
     elements.spinnerText.textContent = 'Rendering…';
     await nextPaint();
@@ -796,28 +823,38 @@ async function compareWhenReady() {
     document.body.classList.toggle('split-view', splitView);
     if (splitView) {
       elements.diffOutput.replaceChildren();
-      elements.diffOutput.classList.add('is-hidden');
-      elements.paneNew.innerHTML = forwardMarkup;
-      elements.paneOld.innerHTML = reverseMarkup;
-      removeInlineHandlers(elements.paneNew);
-      removeInlineHandlers(elements.paneOld);
+      elements.unified.classList.add('is-hidden');
+      if (everythingIsUnchanged) {
+        elements.paneOld.replaceChildren(buildUnchangedDocument(documentState.old.text));
+        elements.paneNew.replaceChildren(buildUnchangedDocument(documentState.new.text));
+      } else {
+        elements.paneNew.innerHTML = forwardMarkup;
+        elements.paneOld.innerHTML = reverseMarkup;
+        removeInlineHandlers(elements.paneNew);
+        removeInlineHandlers(elements.paneOld);
+        const moveEntries = annotateMoves(elements.paneNew, diffSettings.blockMinLength);
+        annotateCounterpartMoves(elements.paneOld, diffSettings.blockMinLength, moveEntries);
+        wireMoveHovering(elements.paneNew);
+        wireMoveHovering(elements.paneOld);
+      }
       elements.panes.classList.remove('is-hidden');
       elements.panes.classList.remove('is-picking');
-      const moveEntries = annotateMoves(elements.paneNew, diffSettings.blockMinLength);
-      annotateCounterpartMoves(elements.paneOld, diffSettings.blockMinLength, moveEntries);
-      wireMoveHovering(elements.paneNew);
-      wireMoveHovering(elements.paneOld);
       elements.paneOldName.textContent = documentState.old.name;
       elements.paneNewName.textContent = documentState.new.name;
     } else {
       elements.paneOld.replaceChildren();
       elements.paneNew.replaceChildren();
       elements.panes.classList.add('is-hidden');
-      elements.diffOutput.classList.remove('is-hidden');
-      elements.diffOutput.innerHTML = forwardMarkup;
-      removeInlineHandlers(elements.diffOutput);
-      annotateMoves(elements.diffOutput, diffSettings.blockMinLength);
-      wireMoveHovering(elements.diffOutput);
+      elements.panes.classList.remove('is-picking');
+      elements.unified.classList.remove('is-hidden');
+      if (everythingIsUnchanged) {
+        elements.diffOutput.replaceChildren(buildUnchangedDocument(documentState.new.text));
+      } else {
+        elements.diffOutput.innerHTML = forwardMarkup;
+        removeInlineHandlers(elements.diffOutput);
+        annotateMoves(elements.diffOutput, diffSettings.blockMinLength);
+        wireMoveHovering(elements.diffOutput);
+      }
     }
 
     hideSpinner();
@@ -841,7 +878,7 @@ for (const role of ['old', 'new']) {
     picker.input.value = '';
     if (file !== undefined) await loadFileIntoRole(role, file);
   });
-  for (const target of [picker.pane, picker.chip]) {
+  for (const target of [picker.pane, picker.unifiedHalf]) {
     target.addEventListener('dragover', (event) => {
       event.preventDefault();
       target.classList.add('is-dragover');
@@ -1135,6 +1172,7 @@ for (const pane of [elements.paneOld, elements.paneNew]) {
     hoveredPointerY = null;
   });
   pane.addEventListener('scroll', () => {
+    if (!comparisonIsRendered) return;
     if (!currentViewIsSplit() || !scrollSyncEnabled()) return;
     if (hoveredPane !== null && hoveredPane !== pane) return;
     if (hoveredPane === null && performance.now() < followerAdjustmentDeadline) return;

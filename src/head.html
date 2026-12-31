@@ -85,58 +85,6 @@ body {
 body.split-view .page { padding-bottom: 16px; }
 
 .file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.file-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 14px 0 13px;
-  border-bottom: 1px solid var(--line);
-}
-.file-chip {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 1 1 0;
-  min-width: 0;
-  padding: 9px 12px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  cursor: pointer;
-  transition: border-color 120ms ease, background 120ms ease;
-}
-.file-chip:hover { border-color: var(--accent); }
-.file-chip.is-dragover { border-color: var(--accent); background: var(--accent-soft); }
-.file-chip.has-file { border-color: var(--accent-edge); }
-.file-role {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 10.5px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--ink-faint);
-  font-weight: 600;
-  flex: none;
-}
-.is-old .file-role { color: var(--delete-ink); }
-.is-new .file-role { color: var(--insert-ink); }
-.file-name {
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-  color: var(--ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-  flex: 1 1 auto;
-  direction: rtl;
-  text-align: left;
-}
-.file-name.is-empty { color: var(--ink-faint); direction: ltr; }
-.file-name.is-error { color: var(--delete-ink); direction: ltr; white-space: normal; }
-body.split-view .file-bar { display: none; }
 .swap {
   font: inherit;
   font-size: 14px;
@@ -156,6 +104,18 @@ body.split-view .file-bar { display: none; }
   top: 3px;
   left: 50%;
   transform: translateX(-50%);
+  width: 30px;
+  height: 30px;
+  font-size: 13px;
+  background: var(--paper);
+}
+
+.unified-swap {
+  position: absolute;
+  z-index: 7;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
   width: 30px;
   height: 30px;
   font-size: 13px;
@@ -222,7 +182,31 @@ body.split-view .file-bar { display: none; }
 .layout { margin-top: 24px; min-width: 0; }
 
 .document { min-width: 0; }
-#diffOutput { max-width: 1400px; margin: 0 auto; }
+.unified { max-width: 1400px; margin: 0 auto; min-width: 0; }
+.unified-head {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.unified-head-half {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  padding: 9px 14px;
+  background: var(--rail);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+.unified-head-half:hover { background: var(--accent-soft); }
+.unified-head-half.is-dragover { border-color: var(--accent); background: var(--accent-soft); }
+.unified-head-half.has-file { border-color: var(--accent-edge); }
+.unified-head-half.is-old .pane-role { color: var(--delete-ink); }
+.unified-head-half.is-new .pane-role { color: var(--insert-ink); }
 .panes {
   position: relative;
   display: grid;
@@ -290,15 +274,29 @@ body.split-view .file-bar { display: none; }
 .pane-file.is-error { color: var(--delete-ink); direction: ltr; }
 .pane-placeholder {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 20px;
   height: 100%;
   padding: 24px;
   text-align: center;
-  font-size: 14px;
+  font-size: 15px;
   color: var(--ink-faint);
   cursor: pointer;
 }
+.pane-placeholder:hover { color: var(--accent); }
+.pane-placeholder-icon { width: 58px; height: 58px; opacity: 0.7; }
+.unified-pickers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  min-width: 0;
+  min-height: 58vh;
+  background: var(--surface);
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+}
+.unified-pickers .pane-placeholder + .pane-placeholder { border-left: 1px dashed var(--line-strong); }
 .panes.is-picking .pane-link { display: none; }
 .pane-role {
   font-size: 10.5px;
@@ -458,7 +456,7 @@ body.dim-unchanged .wikEdDiffBlock { color: var(--ink); }
 .is-hidden { display: none !important; }
 
 @media print {
-  .toolbar, .file-bar, .pane-swap { display: none !important; }
+  .toolbar, .unified-head, .pane-swap { display: none !important; }
   body { background: #fff; color: #000; }
   .wikEdDiffFragment { box-shadow: none; border: none; padding: 0; font-size: 11pt; }
 }

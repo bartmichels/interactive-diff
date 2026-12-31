@@ -2,19 +2,17 @@
   <input type="file" class="file-input" id="inputOld" accept=".odt,.ott,.txt,.md,.markdown,.text,text/plain" aria-label="Old version file">
   <input type="file" class="file-input" id="inputNew" accept=".odt,.ott,.txt,.md,.markdown,.text,text/plain" aria-label="New version file">
 
-  <div class="stage" id="stage">
-    <div class="file-bar">
-      <label class="file-chip is-old" for="inputOld">
-        <span class="file-role">old</span>
-        <span class="file-name is-empty" id="fileOldName">click or drop .odt / .txt</span>
-      </label>
-      <button type="button" class="swap" title="Swap old and new" aria-label="Swap old and new">⇄</button>
-      <label class="file-chip is-new" for="inputNew">
-        <span class="file-role">new</span>
-        <span class="file-name is-empty" id="fileNewName">click or drop .odt / .txt</span>
-      </label>
-    </div>
+  <template id="panePlaceholder">
+    <label class="pane-placeholder">
+      <span class="pane-placeholder-text"></span>
+      <svg class="pane-placeholder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path>
+        <polyline points="14 3 14 8 19 8"></polyline>
+      </svg>
+    </label>
+  </template>
 
+  <div class="stage" id="stage">
     <div class="toolbar">
       <div class="legend">
         <span class="legend-item"><span class="swatch is-insert"></span>added</span>
@@ -66,7 +64,14 @@
     <section class="report" id="reportPanel" aria-live="polite">
       <div class="layout">
         <main class="document">
-          <div class="is-hidden" id="diffOutput"></div>
+          <div class="unified is-hidden" id="unified">
+            <div class="unified-head">
+              <label class="unified-head-half is-old" for="inputOld"><span class="pane-role">old</span><span class="pane-file is-empty" id="unifiedOldName">Select or drop a file</span></label>
+              <button type="button" class="swap unified-swap" title="Swap old and new" aria-label="Swap old and new">⇄</button>
+              <label class="unified-head-half is-new" for="inputNew"><span class="pane-role">new</span><span class="pane-file is-empty" id="unifiedNewName">Select or drop a file</span></label>
+            </div>
+            <div id="diffOutput"></div>
+          </div>
           <div class="panes" id="panes">
             <button type="button" class="pane-link is-linked" id="paneLink" aria-pressed="true" title="Scroll sync on">
               <svg class="pane-link-icon is-whole" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -84,11 +89,11 @@
             </button>
             <button type="button" class="swap pane-swap" title="Swap old and new" aria-label="Swap old and new">⇄</button>
             <section class="pane pane-old">
-              <label class="pane-head" for="inputOld"><span class="pane-role">old</span><span class="pane-file is-empty" id="paneOldName">click or drop .odt / .txt</span></label>
+              <label class="pane-head" for="inputOld"><span class="pane-role">old</span><span class="pane-file is-empty" id="paneOldName">Select or drop a file</span></label>
               <div class="pane-body" id="paneOld"></div>
             </section>
             <section class="pane pane-new">
-              <label class="pane-head" for="inputNew"><span class="pane-role">new</span><span class="pane-file is-empty" id="paneNewName">click or drop .odt / .txt</span></label>
+              <label class="pane-head" for="inputNew"><span class="pane-role">new</span><span class="pane-file is-empty" id="paneNewName">Select or drop a file</span></label>
               <div class="pane-body" id="paneNew"></div>
             </section>
           </div>
