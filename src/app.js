@@ -350,7 +350,10 @@ function applySegmentedChange(group) {
     document.body.classList.toggle('plain-moves', segmentedValue('settingMoves') === 'off');
     return;
   }
-  if (group.id === 'settingSync') return;
+  if (group.id === 'settingSync') {
+    refreshScrollSyncIndicator();
+    return;
+  }
   compareWhenReady();
 }
 
@@ -360,6 +363,7 @@ function setSegmentedValue(groupId, value) {
   const segment = group.querySelector('.segment[data-value="' + value + '"]');
   if (segment === null || segment.classList.contains('is-selected')) return;
   selectSegment(group, segment);
+  if (groupId === 'settingSync') refreshScrollSyncIndicator();
   writeUrlState();
 }
 
@@ -1026,6 +1030,19 @@ function scrollSyncEnabled() {
   return segmentedValue('settingSync') === 'on';
 }
 
+const paneLink = document.getElementById('paneLink');
+
+function refreshScrollSyncIndicator() {
+  const linked = scrollSyncEnabled();
+  paneLink.classList.toggle('is-linked', linked);
+  paneLink.setAttribute('aria-pressed', String(linked));
+  paneLink.title = linked ? 'Scroll sync on' : 'Scroll sync off';
+}
+
+paneLink.addEventListener('click', () => {
+  setSegmentedValue('settingSync', scrollSyncEnabled() ? 'off' : 'on');
+});
+
 const PANE_ANCHOR_STEP = 400;
 const PANE_ANCHOR_PHRASE_LENGTH = 90;
 
@@ -1280,6 +1297,7 @@ function applyUrlState() {
   }
   setRailCollapsed(parameters.get('rail') === 'collapsed');
   document.body.classList.toggle('split-view', segmentedValue('settingView') === 'split');
+  refreshScrollSyncIndicator();
   const minimum = parameters.get('min');
   if (minimum !== null && Array.from(sensitivityControl.options).some((option) => option.value === minimum)) {
     sensitivityControl.value = minimum;

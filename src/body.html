@@ -90,6 +90,20 @@
         <main class="document">
           <div id="diffOutput"></div>
           <div class="panes is-hidden" id="panes">
+            <button type="button" class="pane-link is-linked" id="paneLink" aria-pressed="true" title="Scroll sync on">
+              <svg class="pane-link-icon is-whole" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07l-1.42 1.41"></path>
+                <path d="M14 11a5 5 0 0 0-7.07 0l-2.83 2.83a5 5 0 0 0 7.07 7.07l1.41-1.41"></path>
+              </svg>
+              <svg class="pane-link-icon is-broken" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18.84 12.25l1.72-1.71a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+                <path d="M5.17 11.75l-1.72 1.71a5 5 0 0 0 7.07 7.07l1.72-1.71"></path>
+                <path d="M8 2v3"></path>
+                <path d="M2 8h3"></path>
+                <path d="M16 19v3"></path>
+                <path d="M19 16h3"></path>
+              </svg>
+            </button>
             <section class="pane pane-old">
               <header class="pane-head"><span class="pane-role">old</span><span class="pane-file" id="paneOldName"></span></header>
               <div class="pane-body" id="paneOld"></div>

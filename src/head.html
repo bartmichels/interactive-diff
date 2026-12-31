@@ -301,11 +301,41 @@ body:not(.split-view) .is-split-only { display: none; }
 .document { min-width: 0; }
 #diffOutput { max-width: 1400px; }
 .panes {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   min-width: 0;
 }
+.pane-link {
+  position: absolute;
+  z-index: 6;
+  top: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+  color: var(--ink-faint);
+  cursor: pointer;
+}
+.pane-link:hover { color: var(--ink); }
+.pane-link.is-linked {
+  border-color: var(--accent-edge);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.pane-link-icon { width: 15px; height: 15px; }
+.pane-link .is-broken { display: block; }
+.pane-link .is-whole { display: none; }
+.pane-link.is-linked .is-broken { display: none; }
+.pane-link.is-linked .is-whole { display: block; }
 @media (min-width: 900px) {
   .panes { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }

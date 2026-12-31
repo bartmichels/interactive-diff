@@ -301,11 +301,41 @@ body:not(.split-view) .is-split-only { display: none; }
 .document { min-width: 0; }
 #diffOutput { max-width: 1400px; }
 .panes {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   min-width: 0;
 }
+.pane-link {
+  position: absolute;
+  z-index: 6;
+  top: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+  color: var(--ink-faint);
+  cursor: pointer;
+}
+.pane-link:hover { color: var(--ink); }
+.pane-link.is-linked {
+  border-color: var(--accent-edge);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.pane-link-icon { width: 15px; height: 15px; }
+.pane-link .is-broken { display: block; }
+.pane-link .is-whole { display: none; }
+.pane-link.is-linked .is-broken { display: none; }
+.pane-link.is-linked .is-whole { display: block; }
 @media (min-width: 900px) {
   .panes { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
@@ -626,6 +656,20 @@ select:hover { border-color: var(--accent); }
         <main class="document">
           <div id="diffOutput"></div>
           <div class="panes is-hidden" id="panes">
+            <button type="button" class="pane-link is-linked" id="paneLink" aria-pressed="true" title="Scroll sync on">
+              <svg class="pane-link-icon is-whole" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07l-1.42 1.41"></path>
+                <path d="M14 11a5 5 0 0 0-7.07 0l-2.83 2.83a5 5 0 0 0 7.07 7.07l1.41-1.41"></path>
+              </svg>
+              <svg class="pane-link-icon is-broken" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18.84 12.25l1.72-1.71a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+                <path d="M5.17 11.75l-1.72 1.71a5 5 0 0 0 7.07 7.07l1.72-1.71"></path>
+                <path d="M8 2v3"></path>
+                <path d="M2 8h3"></path>
+                <path d="M16 19v3"></path>
+                <path d="M19 16h3"></path>
+              </svg>
+            </button>
             <section class="pane pane-old">
               <header class="pane-head"><span class="pane-role">old</span><span class="pane-file" id="paneOldName"></span></header>
               <div class="pane-body" id="paneOld"></div>
@@ -5572,7 +5616,10 @@ function applySegmentedChange(group) {
     document.body.classList.toggle('plain-moves', segmentedValue('settingMoves') === 'off');
     return;
   }
-  if (group.id === 'settingSync') return;
+  if (group.id === 'settingSync') {
+    refreshScrollSyncIndicator();
+    return;
+  }
   compareWhenReady();
 }
 
@@ -5582,6 +5629,7 @@ function setSegmentedValue(groupId, value) {
   const segment = group.querySelector('.segment[data-value="' + value + '"]');
   if (segment === null || segment.classList.contains('is-selected')) return;
   selectSegment(group, segment);
+  if (groupId === 'settingSync') refreshScrollSyncIndicator();
   writeUrlState();
 }
 
@@ -6248,6 +6296,19 @@ function scrollSyncEnabled() {
   return segmentedValue('settingSync') === 'on';
 }
 
+const paneLink = document.getElementById('paneLink');
+
+function refreshScrollSyncIndicator() {
+  const linked = scrollSyncEnabled();
+  paneLink.classList.toggle('is-linked', linked);
+  paneLink.setAttribute('aria-pressed', String(linked));
+  paneLink.title = linked ? 'Scroll sync on' : 'Scroll sync off';
+}
+
+paneLink.addEventListener('click', () => {
+  setSegmentedValue('settingSync', scrollSyncEnabled() ? 'off' : 'on');
+});
+
 const PANE_ANCHOR_STEP = 400;
 const PANE_ANCHOR_PHRASE_LENGTH = 90;
 
@@ -6502,6 +6563,7 @@ function applyUrlState() {
   }
   setRailCollapsed(parameters.get('rail') === 'collapsed');
   document.body.classList.toggle('split-view', segmentedValue('settingView') === 'split');
+  refreshScrollSyncIndicator();
   const minimum = parameters.get('min');
   if (minimum !== null && Array.from(sensitivityControl.options).some((option) => option.value === minimum)) {
     sensitivityControl.value = minimum;
