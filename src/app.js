@@ -1014,14 +1014,18 @@ function measureToolbarHiddenLimit() {
   toolbarHiddenLimit = elements.toolbar.offsetHeight + restingTop;
 }
 
+function chromeHiddenLimit() {
+  return toolbarHiddenLimit + NAMES_HEIGHT;
+}
+
 function applyChromeReveal() {
-  chromeHiddenAmount = Math.max(0, Math.min(chromeHiddenAmount, toolbarHiddenLimit + NAMES_HEIGHT));
-  const toolbarHidden = Math.min(chromeHiddenAmount, toolbarHiddenLimit);
-  const namesHidden = Math.min(Math.max(chromeHiddenAmount - toolbarHiddenLimit, 0), NAMES_HEIGHT);
+  const limit = chromeHiddenLimit();
+  chromeHiddenAmount = Math.max(0, Math.min(chromeHiddenAmount, limit));
+  const hiddenFraction = limit === 0 ? 0 : chromeHiddenAmount / limit;
   const rootStyle = document.documentElement.style;
-  rootStyle.setProperty('--toolbar-hidden', toolbarHidden + 'px');
-  rootStyle.setProperty('--names-progress', String(1 - namesHidden / NAMES_HEIGHT));
-  document.body.classList.toggle('names-hidden', namesHidden >= NAMES_HEIGHT);
+  rootStyle.setProperty('--toolbar-hidden', toolbarHiddenLimit * hiddenFraction + 'px');
+  rootStyle.setProperty('--names-progress', String(1 - hiddenFraction));
+  document.body.classList.toggle('names-hidden', hiddenFraction >= 1);
   positionScrollSyncIndicator();
 }
 
@@ -1041,8 +1045,8 @@ function containerDrivesChromeReveal(container) {
 }
 
 function nearestChromeRestingAmount() {
-  const stops = [0, toolbarHiddenLimit, toolbarHiddenLimit + NAMES_HEIGHT];
-  return stops.reduce((best, stop) => (Math.abs(stop - chromeHiddenAmount) < Math.abs(best - chromeHiddenAmount) ? stop : best));
+  const limit = chromeHiddenLimit();
+  return chromeHiddenAmount * 2 >= limit ? limit : 0;
 }
 
 function cancelChromeSnap() {
