@@ -3,8 +3,7 @@
 :root {
   color-scheme: light;
   --names-height: 38px;
-  --toolbar-hidden: 0px;
-  --names-progress: 1;
+  --chrome-retraction: 180ms ease-out;
   --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Times New Roman", serif;
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
@@ -111,19 +110,8 @@ body {
   cursor: pointer;
 }
 .swap:hover { color: var(--accent); border-color: var(--accent); }
-.pane-swap {
-  position: absolute;
-  z-index: 7;
-  top: 3px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 30px;
-  height: 30px;
-  font-size: 13px;
-  background: var(--paper);
-}
 
-.unified-swap {
+.names-swap {
   position: absolute;
   z-index: 7;
   top: 50%;
@@ -136,7 +124,6 @@ body {
 }
 
 .stage {
-  margin-top: 18px;
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -165,18 +152,35 @@ body {
 .busy-text { font-size: 14.5px; color: var(--ink-muted); }
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation-duration: 2400ms; }
+  .toolbar-shell, .toolbar, .names { transition: none; }
 }
 
-.toolbar {
+.toolbar-shell {
   flex: none;
+  display: grid;
+  grid-template-rows: 1fr;
+  margin-top: 22px;
+  transition: grid-template-rows var(--chrome-retraction), margin-top var(--chrome-retraction);
+}
+body.chrome-hidden .toolbar-shell {
+  grid-template-rows: 0fr;
+  margin-top: 0;
+}
+.toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px 20px;
-  margin-top: calc(4px - var(--toolbar-hidden));
+  overflow: hidden;
   padding: 12px 0;
   background: var(--paper);
   border-bottom: 1px solid var(--line);
+  transition: padding var(--chrome-retraction), border-bottom-width var(--chrome-retraction);
+}
+body.chrome-hidden .toolbar {
+  padding-top: 0;
+  padding-bottom: 0;
+  border-bottom-width: 0;
 }
 .legend { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: 13px; color: var(--ink-muted); }
 .legend-item { display: inline-flex; align-items: center; gap: 7px; }
@@ -217,6 +221,7 @@ body {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
+  flex-direction: column;
 }
 .unified {
   max-width: 1400px;
@@ -252,17 +257,25 @@ body {
   padding: 0;
   background: transparent;
 }
-.unified-head {
+.names {
   flex: none;
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 14px;
-  height: calc(var(--names-height) * var(--names-progress));
-  margin-bottom: calc(14px * var(--names-progress));
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto 14px;
+  height: var(--names-height);
   overflow: hidden;
+  transition: height var(--chrome-retraction), margin-bottom var(--chrome-retraction);
 }
-.unified-head-half {
+body.split-view .names { max-width: none; }
+body.chrome-hidden .names {
+  height: 0;
+  margin-bottom: 0;
+}
+.names-half {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -275,11 +288,11 @@ body {
   cursor: pointer;
   transition: border-color 120ms ease, background 120ms ease;
 }
-.unified-head-half:hover { background: var(--accent-soft); }
-.unified-head-half.is-dragover { border-color: var(--accent); background: var(--accent-soft); }
-.unified-head-half.has-file { border-color: var(--accent-edge); }
-.unified-head-half.is-old .pane-role { color: var(--delete-ink); }
-.unified-head-half.is-new .pane-role { color: var(--insert-ink); }
+.names-half:hover { background: var(--accent-soft); }
+.names-half.is-dragover { border-color: var(--accent); background: var(--accent-soft); }
+.names-half.has-file { border-color: var(--accent-edge); }
+.names-half.is-old .pane-role { color: var(--delete-ink); }
+.names-half.is-new .pane-role { color: var(--insert-ink); }
 .panes {
   position: relative;
   flex: 1 1 auto;
@@ -333,22 +346,7 @@ body {
   box-shadow: var(--shadow);
   overflow: hidden;
 }
-.pane-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: calc(var(--names-height) * var(--names-progress));
-  padding: 0 14px;
-  overflow: hidden;
-  border-bottom: 1px solid var(--line);
-  border-bottom-width: calc(1px * var(--names-progress));
-  background: var(--rail);
-  cursor: pointer;
-}
-.pane-head:hover { background: var(--accent-soft); }
 .pane.is-dragover { border-color: var(--accent); }
-.pane.is-dragover .pane-head { background: var(--accent-soft); }
 .pane-file.is-empty { direction: ltr; }
 .pane-file.is-error { color: var(--delete-ink); direction: ltr; }
 .pane-placeholder {
@@ -378,7 +376,6 @@ body {
 }
 .unified-pickers .pane-placeholder + .pane-placeholder { border-left: 1px dashed var(--line-strong); }
 .panes.is-picking .pane-link { display: none; }
-body.names-hidden .pane-swap { display: none; }
 .pane-role {
   font-size: 10.5px;
   letter-spacing: 0.12em;
@@ -537,7 +534,7 @@ body.dim-unchanged .wikEdDiffBlock { color: var(--ink); }
 .is-hidden { display: none !important; }
 
 @media print {
-  .toolbar, .unified-head, .pane-swap { display: none !important; }
+  .toolbar, .names { display: none !important; }
   html, body { height: auto; overflow: visible; }
   .page, .stage, .report, .layout, .document, .panes, .pane, .unified { display: block; height: auto; min-height: 0; }
   .pane-body, #diffOutput { overflow: visible; height: auto; border: none; box-shadow: none; padding: 0; }
@@ -607,58 +604,60 @@ select:hover { border-color: var(--accent); }
   </template>
 
   <div class="stage" id="stage">
-    <div class="toolbar">
-      <div class="legend">
-        <span class="legend-item"><span class="swatch is-insert"></span>added</span>
-        <span class="legend-item"><span class="swatch is-delete"></span>removed</span>
-        <span class="legend-item"><span class="swatch is-move"></span>moved</span>
-        <span class="legend-item legend-origin"><span class="swatch is-origin"></span>↑↓ came from</span>
-      </div>
-      <div class="controls">
-        <span class="control-field">view
-          <span class="segmented" id="settingView" role="radiogroup" aria-label="Layout">
-            <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="split">side by side</button>
-            <button type="button" class="segment" role="radio" aria-checked="false" data-value="inline">unified</button>
+    <div class="toolbar-shell">
+      <div class="toolbar">
+        <div class="legend">
+          <span class="legend-item"><span class="swatch is-insert"></span>added</span>
+          <span class="legend-item"><span class="swatch is-delete"></span>removed</span>
+          <span class="legend-item"><span class="swatch is-move"></span>moved</span>
+          <span class="legend-item legend-origin"><span class="swatch is-origin"></span>↑↓ came from</span>
+        </div>
+        <div class="controls">
+          <span class="control-field">view
+            <span class="segmented" id="settingView" role="radiogroup" aria-label="Layout">
+              <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="split">side by side</button>
+              <button type="button" class="segment" role="radio" aria-checked="false" data-value="inline">unified</button>
+            </span>
           </span>
-        </span>
-        <span class="control-field">show
-          <span class="segmented" id="settingScope" role="radiogroup" aria-label="How much of the document to show">
-            <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="full">whole document</button>
-            <button type="button" class="segment" role="radio" aria-checked="false" data-value="changes">changed sections</button>
+          <span class="control-field">show
+            <span class="segmented" id="settingScope" role="radiogroup" aria-label="How much of the document to show">
+              <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="full">whole document</button>
+              <button type="button" class="segment" role="radio" aria-checked="false" data-value="changes">changed sections</button>
+            </span>
           </span>
-        </span>
-        <span class="control-field">unchanged text
-          <span class="segmented" id="settingUnchanged" role="radiogroup" aria-label="Unchanged text">
-            <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="dim">dimmed</button>
-            <button type="button" class="segment" role="radio" aria-checked="false" data-value="normal">normal</button>
+          <span class="control-field">unchanged text
+            <span class="segmented" id="settingUnchanged" role="radiogroup" aria-label="Unchanged text">
+              <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="dim">dimmed</button>
+              <button type="button" class="segment" role="radio" aria-checked="false" data-value="normal">normal</button>
+            </span>
           </span>
-        </span>
-        <span class="control-field">detail
-          <span class="segmented" id="settingDetail" role="radiogroup" aria-label="Diff detail level">
-            <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="character">character</button>
-            <button type="button" class="segment" role="radio" aria-checked="false" data-value="word">word</button>
+          <span class="control-field">detail
+            <span class="segmented" id="settingDetail" role="radiogroup" aria-label="Diff detail level">
+              <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="character">character</button>
+              <button type="button" class="segment" role="radio" aria-checked="false" data-value="word">word</button>
+            </span>
           </span>
-        </span>
-        <span class="control-field">a move is
-          <select id="settingSensitivity" aria-label="Minimum size of a moved block">
-            <option value="1">any repositioned word</option>
-            <option value="3" selected>3 words or more</option>
-            <option value="6">6 words or more</option>
-            <option value="12">12 words or more</option>
-          </select>
-        </span>
+          <span class="control-field">a move is
+            <select id="settingSensitivity" aria-label="Minimum size of a moved block">
+              <option value="1">any repositioned word</option>
+              <option value="3" selected>3 words or more</option>
+              <option value="6">6 words or more</option>
+              <option value="12">12 words or more</option>
+            </select>
+          </span>
+        </div>
       </div>
     </div>
 
     <section class="report" id="reportPanel" aria-live="polite">
       <div class="layout">
         <main class="document">
+          <div class="names">
+            <label class="names-half is-old" for="inputOld"><span class="pane-role">old</span><span class="pane-file is-empty" id="nameOld">Select or drop a file</span></label>
+            <button type="button" class="swap names-swap" title="Swap old and new" aria-label="Swap old and new">⇄</button>
+            <label class="names-half is-new" for="inputNew"><span class="pane-role">new</span><span class="pane-file is-empty" id="nameNew">Select or drop a file</span></label>
+          </div>
           <div class="unified is-hidden" id="unified">
-            <div class="unified-head">
-              <label class="unified-head-half is-old" for="inputOld"><span class="pane-role">old</span><span class="pane-file is-empty" id="unifiedOldName">Select or drop a file</span></label>
-              <button type="button" class="swap unified-swap" title="Swap old and new" aria-label="Swap old and new">⇄</button>
-              <label class="unified-head-half is-new" for="inputNew"><span class="pane-role">new</span><span class="pane-file is-empty" id="unifiedNewName">Select or drop a file</span></label>
-            </div>
             <div id="diffOutput"></div>
           </div>
           <div class="panes" id="panes">
@@ -676,13 +675,10 @@ select:hover { border-color: var(--accent); }
                 <path d="M19 16h3"></path>
               </svg>
             </button>
-            <button type="button" class="swap pane-swap" title="Swap old and new" aria-label="Swap old and new">⇄</button>
             <section class="pane pane-old">
-              <label class="pane-head" for="inputOld"><span class="pane-role">old</span><span class="pane-file is-empty" id="paneOldName">Select or drop a file</span></label>
               <div class="pane-body" id="paneOld"></div>
             </section>
             <section class="pane pane-new">
-              <label class="pane-head" for="inputNew"><span class="pane-role">new</span><span class="pane-file is-empty" id="paneNewName">Select or drop a file</span></label>
               <div class="pane-body" id="paneNew"></div>
             </section>
           </div>
@@ -5565,13 +5561,12 @@ const elements = {
   stage: document.getElementById('stage'),
   toolbar: document.querySelector('.toolbar'),
   reportPanel: document.getElementById('reportPanel'),
+  document: document.querySelector('.document'),
   unified: document.getElementById('unified'),
   diffOutput: document.getElementById('diffOutput'),
   panes: document.getElementById('panes'),
   paneOld: document.getElementById('paneOld'),
   paneNew: document.getElementById('paneNew'),
-  paneOldName: document.getElementById('paneOldName'),
-  paneNewName: document.getElementById('paneNewName'),
   placeholderTemplate: document.getElementById('panePlaceholder'),
   busyTemplate: document.getElementById('busyIndicator'),
 };
@@ -5580,16 +5575,14 @@ const filePickers = {
   old: {
     input: document.getElementById('inputOld'),
     pane: document.querySelector('.pane-old'),
-    paneName: document.getElementById('paneOldName'),
-    unifiedHalf: document.querySelector('.unified-head-half.is-old'),
-    unifiedName: document.getElementById('unifiedOldName'),
+    half: document.querySelector('.names-half.is-old'),
+    nameLabel: document.getElementById('nameOld'),
   },
   new: {
     input: document.getElementById('inputNew'),
     pane: document.querySelector('.pane-new'),
-    paneName: document.getElementById('paneNewName'),
-    unifiedHalf: document.querySelector('.unified-head-half.is-new'),
-    unifiedName: document.getElementById('unifiedNewName'),
+    half: document.querySelector('.names-half.is-new'),
+    nameLabel: document.getElementById('nameNew'),
   },
 };
 
@@ -5704,12 +5697,10 @@ function nextPaint() {
 
 function labelPicker(role, text, state) {
   const picker = filePickers[role];
-  for (const label of [picker.paneName, picker.unifiedName]) {
-    label.textContent = text;
-    label.classList.toggle('is-empty', state === 'empty');
-    label.classList.toggle('is-error', state === 'error');
-  }
-  picker.unifiedHalf.classList.toggle('has-file', state === 'file');
+  picker.nameLabel.textContent = text;
+  picker.nameLabel.classList.toggle('is-empty', state === 'empty');
+  picker.nameLabel.classList.toggle('is-error', state === 'error');
+  picker.half.classList.toggle('has-file', state === 'file');
 }
 
 function describePicker(role) {
@@ -6086,7 +6077,6 @@ async function compareWhenReady() {
   const splitView = currentViewIsSplit();
 
   chromeUpdatesSuspended = true;
-  cancelChromeSnap();
   showBusyIndicator('Comparing ' + oldWords.toLocaleString() + ' words against ' + newWords.toLocaleString() + '…');
   await nextPaint();
 
@@ -6133,8 +6123,6 @@ async function compareWhenReady() {
       }
       elements.panes.classList.remove('is-hidden');
       elements.panes.classList.remove('is-picking');
-      elements.paneOldName.textContent = documentState.old.name;
-      elements.paneNewName.textContent = documentState.new.name;
     } else {
       elements.paneOld.replaceChildren();
       elements.paneNew.replaceChildren();
@@ -6153,8 +6141,6 @@ async function compareWhenReady() {
     }
 
     comparisonIsRendered = true;
-    measureToolbarHiddenLimit();
-    applyChromeReveal();
     if (splitView) {
       buildPaneLinePairs();
       positionScrollSyncIndicator();
@@ -6182,49 +6168,38 @@ for (const role of ['old', 'new']) {
     picker.input.value = '';
     if (file !== undefined) await loadFileIntoRole(role, file);
   });
-  for (const target of [picker.pane]) {
-    target.addEventListener('dragover', (event) => {
-      event.preventDefault();
-      target.classList.add('is-dragover');
-    });
-    target.addEventListener('dragleave', () => target.classList.remove('is-dragover'));
-    target.addEventListener('drop', async (event) => {
-      event.preventDefault();
-      target.classList.remove('is-dragover');
-      const file = event.dataTransfer.files[0];
-      if (file !== undefined) await loadFileIntoRole(role, file);
-    });
-  }
 }
 
-function roleForUnifiedDrop(event) {
-  const bounds = elements.unified.getBoundingClientRect();
+function roleForDropPosition(event) {
+  const bounds = elements.document.getBoundingClientRect();
   return event.clientX < bounds.left + bounds.width / 2 ? 'old' : 'new';
 }
 
-function highlightUnifiedDropTarget(role) {
+function highlightDropTarget(role) {
   for (const candidate of ['old', 'new']) {
     const isTarget = candidate === role;
-    filePickers[candidate].unifiedHalf.classList.toggle('is-dragover', isTarget);
-    const placeholder = elements.diffOutput.querySelector('.pane-placeholder[for="' + filePickers[candidate].input.id + '"]');
+    const picker = filePickers[candidate];
+    picker.half.classList.toggle('is-dragover', isTarget);
+    picker.pane.classList.toggle('is-dragover', isTarget);
+    const placeholder = elements.diffOutput.querySelector('.pane-placeholder[for="' + picker.input.id + '"]');
     if (placeholder !== null) placeholder.classList.toggle('is-dragover', isTarget);
   }
 }
 
-elements.unified.addEventListener('dragover', (event) => {
+elements.document.addEventListener('dragover', (event) => {
   event.preventDefault();
-  highlightUnifiedDropTarget(roleForUnifiedDrop(event));
+  highlightDropTarget(roleForDropPosition(event));
 });
 
-elements.unified.addEventListener('dragleave', (event) => {
-  if (elements.unified.contains(event.relatedTarget)) return;
-  highlightUnifiedDropTarget(null);
+elements.document.addEventListener('dragleave', (event) => {
+  if (elements.document.contains(event.relatedTarget)) return;
+  highlightDropTarget(null);
 });
 
-elements.unified.addEventListener('drop', async (event) => {
+elements.document.addEventListener('drop', async (event) => {
   event.preventDefault();
-  const role = roleForUnifiedDrop(event);
-  highlightUnifiedDropTarget(null);
+  const role = roleForDropPosition(event);
+  highlightDropTarget(null);
   const file = event.dataTransfer.files[0];
   if (file !== undefined) await loadFileIntoRole(role, file);
 });
@@ -6267,45 +6242,24 @@ function setScrollSyncEnabled(enabled) {
 
 const paneLink = document.getElementById('paneLink');
 
-const NAMES_HEIGHT = Number.parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue('--names-height')) || 0;
+const CHROME_RETRACTION_THRESHOLD = 24;
 
-let toolbarHiddenLimit = 0;
-let chromeHiddenAmount = 0;
+let chromeIsHidden = false;
+let chromeScrollTravel = 0;
 let chromeDrivingContainer = null;
 let chromeDrivingDeadline = 0;
 let chromeUpdatesSuspended = false;
-let chromeSnapTimer = 0;
-let chromeSnapAnimation = 0;
-
-const CHROME_SNAP_DELAY = 140;
-const CHROME_SNAP_DURATION = 180;
 const lastKnownScrollTops = new WeakMap();
 
-function measureToolbarHiddenLimit() {
-  const alreadyHidden = Math.min(chromeHiddenAmount, toolbarHiddenLimit);
-  const restingTop = elements.toolbar.getBoundingClientRect().top + alreadyHidden;
-  toolbarHiddenLimit = elements.toolbar.offsetHeight + restingTop;
-}
-
-function chromeHiddenLimit() {
-  return toolbarHiddenLimit + NAMES_HEIGHT;
-}
-
-function applyChromeReveal() {
-  const limit = chromeHiddenLimit();
-  chromeHiddenAmount = Math.max(0, Math.min(chromeHiddenAmount, limit));
-  const hiddenFraction = limit === 0 ? 0 : chromeHiddenAmount / limit;
-  const rootStyle = document.documentElement.style;
-  rootStyle.setProperty('--toolbar-hidden', toolbarHiddenLimit * hiddenFraction + 'px');
-  rootStyle.setProperty('--names-progress', String(1 - hiddenFraction));
-  document.body.classList.toggle('names-hidden', hiddenFraction >= 1);
-  positionScrollSyncIndicator();
+function setChromeHidden(hidden) {
+  chromeScrollTravel = 0;
+  if (chromeIsHidden === hidden) return;
+  chromeIsHidden = hidden;
+  document.body.classList.toggle('chrome-hidden', hidden);
 }
 
 function revealChrome() {
-  cancelChromeSnap();
-  chromeHiddenAmount = 0;
-  applyChromeReveal();
+  setChromeHidden(false);
 }
 
 function containerDrivesChromeReveal(container) {
@@ -6315,40 +6269,6 @@ function containerDrivesChromeReveal(container) {
   chromeDrivingContainer = container;
   chromeDrivingDeadline = now + 200;
   return true;
-}
-
-function nearestChromeRestingAmount() {
-  const limit = chromeHiddenLimit();
-  return chromeHiddenAmount * 2 >= limit ? limit : 0;
-}
-
-function cancelChromeSnap() {
-  window.clearTimeout(chromeSnapTimer);
-  window.cancelAnimationFrame(chromeSnapAnimation);
-}
-
-function animateChromeTowards(target) {
-  cancelChromeSnap();
-  if (reducedMotionQuery.matches) {
-    chromeHiddenAmount = target;
-    applyChromeReveal();
-    return;
-  }
-  const start = chromeHiddenAmount;
-  const startedAt = performance.now();
-  const step = (now) => {
-    const progress = Math.min(1, (now - startedAt) / CHROME_SNAP_DURATION);
-    const eased = progress * (2 - progress);
-    chromeHiddenAmount = start + (target - start) * eased;
-    applyChromeReveal();
-    if (progress < 1) chromeSnapAnimation = window.requestAnimationFrame(step);
-  };
-  chromeSnapAnimation = window.requestAnimationFrame(step);
-}
-
-function scheduleChromeSnap() {
-  window.clearTimeout(chromeSnapTimer);
-  chromeSnapTimer = window.setTimeout(() => animateChromeTowards(nearestChromeRestingAmount()), CHROME_SNAP_DELAY);
 }
 
 function syncChromeScrollBaselines() {
@@ -6363,22 +6283,27 @@ function updateChromeRevealFromScroll(container) {
   lastKnownScrollTops.set(container, current);
   if (chromeUpdatesSuspended) return;
   if (current <= 0) {
-    revealChrome();
+    setChromeHidden(false);
     return;
   }
   if (current >= container.scrollHeight - container.clientHeight - 1) return;
   const delta = current - previous;
   if (delta === 0) return;
-  cancelChromeSnap();
-  chromeHiddenAmount += delta;
-  applyChromeReveal();
-  scheduleChromeSnap();
+  if ((delta > 0) !== (chromeScrollTravel >= 0)) chromeScrollTravel = 0;
+  chromeScrollTravel += delta;
+  if (chromeScrollTravel >= CHROME_RETRACTION_THRESHOLD) setChromeHidden(true);
+  else if (chromeScrollTravel <= -CHROME_RETRACTION_THRESHOLD) setChromeHidden(false);
 }
 
 elements.diffOutput.addEventListener('scroll', () => {
   if (!comparisonIsRendered) return;
   if (containerDrivesChromeReveal(elements.diffOutput)) updateChromeRevealFromScroll(elements.diffOutput);
 }, { passive: true });
+
+elements.stage.addEventListener('transitionend', (event) => {
+  if (event.propertyName !== 'height' && event.propertyName !== 'grid-template-rows') return;
+  positionScrollSyncIndicator();
+});
 
 function positionScrollSyncIndicator() {
   if (elements.panes.classList.contains('is-hidden')) return;
@@ -6390,10 +6315,7 @@ function positionScrollSyncIndicator() {
   paneLink.style.top = Math.round(centreWithinPanes - paneLink.offsetHeight / 2) + 'px';
 }
 
-window.addEventListener('resize', () => {
-  measureToolbarHiddenLimit();
-  applyChromeReveal();
-});
+window.addEventListener('resize', positionScrollSyncIndicator);
 
 function refreshScrollSyncIndicator() {
   const linked = scrollSyncEnabled();
