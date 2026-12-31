@@ -152,35 +152,33 @@ body {
 .busy-text { font-size: 14.5px; color: var(--ink-muted); }
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation-duration: 2400ms; }
-  .toolbar-shell, .toolbar, .names { transition: none; }
+  .chrome, .chrome-inner { transition: none; }
 }
 
-.toolbar-shell {
+.chrome {
   flex: none;
   display: grid;
   grid-template-rows: 1fr;
   margin-top: 22px;
   transition: grid-template-rows var(--chrome-retraction), margin-top var(--chrome-retraction);
 }
-body.chrome-hidden .toolbar-shell {
+body.chrome-hidden .chrome {
   grid-template-rows: 0fr;
   margin-top: 0;
 }
+.chrome-inner {
+  overflow: hidden;
+  transition: opacity var(--chrome-retraction);
+}
+body.chrome-hidden .chrome-inner { opacity: 0; }
 .toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px 20px;
-  overflow: hidden;
   padding: 12px 0;
   background: var(--paper);
   border-bottom: 1px solid var(--line);
-  transition: padding var(--chrome-retraction), border-bottom-width var(--chrome-retraction);
-}
-body.chrome-hidden .toolbar {
-  padding-top: 0;
-  padding-bottom: 0;
-  border-bottom-width: 0;
 }
 .legend { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: 13px; color: var(--ink-muted); }
 .legend-item { display: inline-flex; align-items: center; gap: 7px; }
@@ -258,23 +256,16 @@ body.chrome-hidden .toolbar {
   background: transparent;
 }
 .names {
-  flex: none;
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 14px;
   width: 100%;
   max-width: 1400px;
-  margin: 0 auto 14px;
+  margin: 14px auto 0;
   height: var(--names-height);
-  overflow: hidden;
-  transition: height var(--chrome-retraction), margin-bottom var(--chrome-retraction);
 }
 body.split-view .names { max-width: none; }
-body.chrome-hidden .names {
-  height: 0;
-  margin-bottom: 0;
-}
 .names-half {
   display: flex;
   align-items: center;
@@ -287,6 +278,18 @@ body.chrome-hidden .names {
   border-radius: 10px;
   cursor: pointer;
   transition: border-color 120ms ease, background 120ms ease;
+}
+.names-half-swap {
+  display: none;
+  margin-left: auto;
+  width: 26px;
+  height: 26px;
+  font-size: 12px;
+  background: var(--surface);
+}
+@media (max-width: 899px) {
+  .names-swap { display: none; }
+  .names-half-swap { display: inline-flex; align-items: center; justify-content: center; }
 }
 .names-half:hover { background: var(--accent-soft); }
 .names-half.is-dragover { border-color: var(--accent); background: var(--accent-soft); }
@@ -604,47 +607,54 @@ select:hover { border-color: var(--accent); }
   </template>
 
   <div class="stage" id="stage">
-    <div class="toolbar-shell">
-      <div class="toolbar">
-        <div class="legend">
-          <span class="legend-item"><span class="swatch is-insert"></span>added</span>
-          <span class="legend-item"><span class="swatch is-delete"></span>removed</span>
-          <span class="legend-item"><span class="swatch is-move"></span>moved</span>
-          <span class="legend-item legend-origin"><span class="swatch is-origin"></span>↑↓ came from</span>
+    <div class="chrome">
+      <div class="chrome-inner">
+        <div class="toolbar">
+          <div class="legend">
+            <span class="legend-item"><span class="swatch is-insert"></span>added</span>
+            <span class="legend-item"><span class="swatch is-delete"></span>removed</span>
+            <span class="legend-item"><span class="swatch is-move"></span>moved</span>
+            <span class="legend-item legend-origin"><span class="swatch is-origin"></span>↑↓ came from</span>
+          </div>
+          <div class="controls">
+            <span class="control-field">view
+              <span class="segmented" id="settingView" role="radiogroup" aria-label="Layout">
+                <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="split">side by side</button>
+                <button type="button" class="segment" role="radio" aria-checked="false" data-value="inline">unified</button>
+              </span>
+            </span>
+            <span class="control-field">show
+              <span class="segmented" id="settingScope" role="radiogroup" aria-label="How much of the document to show">
+                <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="full">whole document</button>
+                <button type="button" class="segment" role="radio" aria-checked="false" data-value="changes">changed sections</button>
+              </span>
+            </span>
+            <span class="control-field">unchanged text
+              <span class="segmented" id="settingUnchanged" role="radiogroup" aria-label="Unchanged text">
+                <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="dim">dimmed</button>
+                <button type="button" class="segment" role="radio" aria-checked="false" data-value="normal">normal</button>
+              </span>
+            </span>
+            <span class="control-field">detail
+              <span class="segmented" id="settingDetail" role="radiogroup" aria-label="Diff detail level">
+                <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="character">character</button>
+                <button type="button" class="segment" role="radio" aria-checked="false" data-value="word">word</button>
+              </span>
+            </span>
+            <span class="control-field">a move is
+              <select id="settingSensitivity" aria-label="Minimum size of a moved block">
+                <option value="1">any repositioned word</option>
+                <option value="3" selected>3 words or more</option>
+                <option value="6">6 words or more</option>
+                <option value="12">12 words or more</option>
+              </select>
+            </span>
+          </div>
         </div>
-        <div class="controls">
-          <span class="control-field">view
-            <span class="segmented" id="settingView" role="radiogroup" aria-label="Layout">
-              <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="split">side by side</button>
-              <button type="button" class="segment" role="radio" aria-checked="false" data-value="inline">unified</button>
-            </span>
-          </span>
-          <span class="control-field">show
-            <span class="segmented" id="settingScope" role="radiogroup" aria-label="How much of the document to show">
-              <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="full">whole document</button>
-              <button type="button" class="segment" role="radio" aria-checked="false" data-value="changes">changed sections</button>
-            </span>
-          </span>
-          <span class="control-field">unchanged text
-            <span class="segmented" id="settingUnchanged" role="radiogroup" aria-label="Unchanged text">
-              <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="dim">dimmed</button>
-              <button type="button" class="segment" role="radio" aria-checked="false" data-value="normal">normal</button>
-            </span>
-          </span>
-          <span class="control-field">detail
-            <span class="segmented" id="settingDetail" role="radiogroup" aria-label="Diff detail level">
-              <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="character">character</button>
-              <button type="button" class="segment" role="radio" aria-checked="false" data-value="word">word</button>
-            </span>
-          </span>
-          <span class="control-field">a move is
-            <select id="settingSensitivity" aria-label="Minimum size of a moved block">
-              <option value="1">any repositioned word</option>
-              <option value="3" selected>3 words or more</option>
-              <option value="6">6 words or more</option>
-              <option value="12">12 words or more</option>
-            </select>
-          </span>
+        <div class="names">
+          <label class="names-half is-old" for="inputOld"><span class="pane-role">old</span><span class="pane-file is-empty" id="nameOld">Select or drop a file</span><button type="button" class="swap names-half-swap" title="Swap old and new" aria-label="Swap old and new">⇄</button></label>
+          <button type="button" class="swap names-swap" title="Swap old and new" aria-label="Swap old and new">⇄</button>
+          <label class="names-half is-new" for="inputNew"><span class="pane-role">new</span><span class="pane-file is-empty" id="nameNew">Select or drop a file</span><button type="button" class="swap names-half-swap" title="Swap old and new" aria-label="Swap old and new">⇄</button></label>
         </div>
       </div>
     </div>
@@ -652,11 +662,6 @@ select:hover { border-color: var(--accent); }
     <section class="report" id="reportPanel" aria-live="polite">
       <div class="layout">
         <main class="document">
-          <div class="names">
-            <label class="names-half is-old" for="inputOld"><span class="pane-role">old</span><span class="pane-file is-empty" id="nameOld">Select or drop a file</span></label>
-            <button type="button" class="swap names-swap" title="Swap old and new" aria-label="Swap old and new">⇄</button>
-            <label class="names-half is-new" for="inputNew"><span class="pane-role">new</span><span class="pane-file is-empty" id="nameNew">Select or drop a file</span></label>
-          </div>
           <div class="unified is-hidden" id="unified">
             <div id="diffOutput"></div>
           </div>
@@ -5562,6 +5567,7 @@ const elements = {
   toolbar: document.querySelector('.toolbar'),
   reportPanel: document.getElementById('reportPanel'),
   document: document.querySelector('.document'),
+  names: document.querySelector('.names'),
   unified: document.getElementById('unified'),
   diffOutput: document.getElementById('diffOutput'),
   panes: document.getElementById('panes'),
@@ -6186,23 +6192,25 @@ function highlightDropTarget(role) {
   }
 }
 
-elements.document.addEventListener('dragover', (event) => {
-  event.preventDefault();
-  highlightDropTarget(roleForDropPosition(event));
-});
+for (const dropRegion of [elements.names, elements.document]) {
+  dropRegion.addEventListener('dragover', (event) => {
+    event.preventDefault();
+    highlightDropTarget(roleForDropPosition(event));
+  });
 
-elements.document.addEventListener('dragleave', (event) => {
-  if (elements.document.contains(event.relatedTarget)) return;
-  highlightDropTarget(null);
-});
+  dropRegion.addEventListener('dragleave', (event) => {
+    if (dropRegion.contains(event.relatedTarget)) return;
+    highlightDropTarget(null);
+  });
 
-elements.document.addEventListener('drop', async (event) => {
-  event.preventDefault();
-  const role = roleForDropPosition(event);
-  highlightDropTarget(null);
-  const file = event.dataTransfer.files[0];
-  if (file !== undefined) await loadFileIntoRole(role, file);
-});
+  dropRegion.addEventListener('drop', async (event) => {
+    event.preventDefault();
+    const role = roleForDropPosition(event);
+    highlightDropTarget(null);
+    const file = event.dataTransfer.files[0];
+    if (file !== undefined) await loadFileIntoRole(role, file);
+  });
+}
 
 for (const ignoredDragEvent of ['dragover', 'drop']) {
   window.addEventListener(ignoredDragEvent, (event) => event.preventDefault());
@@ -6218,7 +6226,11 @@ async function swapDocumentRoles() {
 }
 
 for (const button of document.querySelectorAll('.swap')) {
-  button.addEventListener('click', swapDocumentRoles);
+  button.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    swapDocumentRoles();
+  });
 }
 
 const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
