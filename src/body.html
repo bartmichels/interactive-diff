@@ -1,0 +1,100 @@
+<div class="page">
+  <header class="appbar">
+    <div class="pickers">
+      <div class="picker is-old" id="pickerOld">
+        <span class="picker-role"><span class="dot"></span>old</span>
+        <span class="picker-name is-empty" id="nameOld">click or drop .odt / .txt</span>
+        <span class="picker-meta" id="metaOld"></span>
+        <input type="file" id="inputOld" accept=".odt,.ott,.txt,.md,.markdown,.text,text/plain" aria-label="Old version file">
+      </div>
+      <button type="button" class="swap" id="swapVersions" title="Swap old and new">⇄</button>
+      <div class="picker is-new" id="pickerNew">
+        <span class="picker-role"><span class="dot"></span>new</span>
+        <span class="picker-name is-empty" id="nameNew">click or drop .odt / .txt</span>
+        <span class="picker-meta" id="metaNew"></span>
+        <input type="file" id="inputNew" accept=".odt,.ott,.txt,.md,.markdown,.text,text/plain" aria-label="New version file">
+      </div>
+    </div>
+  </header>
+
+  <div class="stage" id="stage">
+    <div class="spinner-panel is-hidden" id="spinnerPanel" role="status" aria-live="polite">
+      <div class="spinner"></div>
+      <div class="spinner-text" id="spinnerText">Working…</div>
+    </div>
+
+    <section class="report is-hidden" id="reportPanel" aria-live="polite">
+      <div class="toolbar">
+        <div class="legend">
+          <span class="legend-item"><span class="swatch is-insert"></span>added</span>
+          <span class="legend-item"><span class="swatch is-delete"></span>removed</span>
+          <span class="legend-item"><span class="swatch is-move"></span>moved</span>
+          <span class="legend-item"><span class="swatch is-origin"></span>↑↓ came from</span>
+        </div>
+        <div class="controls">
+          <span class="control-field">view
+            <span class="segmented" id="settingView" role="radiogroup" aria-label="Layout">
+              <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="inline">unified</button>
+              <button type="button" class="segment" role="radio" aria-checked="false" data-value="split">side by side</button>
+            </span>
+          </span>
+          <span class="control-field">show
+            <span class="segmented" id="settingScope" role="radiogroup" aria-label="How much of the document to show">
+              <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="full">whole document</button>
+              <button type="button" class="segment" role="radio" aria-checked="false" data-value="changes">changed sections</button>
+            </span>
+          </span>
+          <span class="control-field">unchanged text
+            <span class="segmented" id="settingUnchanged" role="radiogroup" aria-label="Unchanged text">
+              <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="normal">normal</button>
+              <button type="button" class="segment" role="radio" aria-checked="false" data-value="dim">dimmed</button>
+            </span>
+          </span>
+          <span class="control-field">moves
+            <span class="segmented" id="settingMoves" role="radiogroup" aria-label="Moved block marking">
+              <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="marked">marked</button>
+              <button type="button" class="segment" role="radio" aria-checked="false" data-value="off">off</button>
+            </span>
+          </span>
+          <span class="control-field">detail
+            <span class="segmented" id="settingDetail" role="radiogroup" aria-label="Diff detail level">
+              <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="character">character</button>
+              <button type="button" class="segment" role="radio" aria-checked="false" data-value="word">word</button>
+            </span>
+          </span>
+          <span class="control-field">a move is
+            <select id="settingSensitivity" aria-label="Minimum size of a moved block">
+              <option value="1">any repositioned word</option>
+              <option value="3" selected>3 words or more</option>
+              <option value="6">6 words or more</option>
+              <option value="12">12 words or more</option>
+            </select>
+          </span>
+        </div>
+      </div>
+
+      <div class="layout" id="layout">
+        <aside class="rail">
+          <div class="rail-head">
+            <span class="rail-title" id="railTitle">moved blocks</span>
+            <button type="button" class="rail-toggle" id="railToggle" aria-expanded="true" aria-controls="moveList" title="Collapse moved blocks">‹</button>
+          </div>
+          <ul class="move-list" id="moveList"></ul>
+        </aside>
+        <main class="document">
+          <div id="diffOutput"></div>
+          <div class="panes is-hidden" id="panes">
+            <section class="pane pane-old">
+              <header class="pane-head"><span class="pane-role">old</span><span class="pane-file" id="paneOldName"></span></header>
+              <div class="pane-body" id="paneOld"></div>
+            </section>
+            <section class="pane pane-new">
+              <header class="pane-head"><span class="pane-role">new</span><span class="pane-file" id="paneNewName"></span></header>
+              <div class="pane-body" id="paneNew"></div>
+            </section>
+          </div>
+        </main>
+      </div>
+    </section>
+  </div>
+</div>
