@@ -293,15 +293,12 @@ const elements = {
   spinnerPanel: document.getElementById('spinnerPanel'),
   spinnerText: document.getElementById('spinnerText'),
   reportPanel: document.getElementById('reportPanel'),
-  moveList: document.getElementById('moveList'),
-  railTitle: document.getElementById('railTitle'),
   diffOutput: document.getElementById('diffOutput'),
   panes: document.getElementById('panes'),
   paneOld: document.getElementById('paneOld'),
   paneNew: document.getElementById('paneNew'),
   paneOldName: document.getElementById('paneOldName'),
   paneNewName: document.getElementById('paneNewName'),
-  layout: document.getElementById('layout'),
 };
 
 const pickers = {
@@ -346,14 +343,6 @@ function applySegmentedChange(group) {
     document.body.classList.toggle('dim-unchanged', segmentedValue('settingUnchanged') === 'dim');
     return;
   }
-  if (group.id === 'settingMoves') {
-    document.body.classList.toggle('plain-moves', segmentedValue('settingMoves') === 'off');
-    return;
-  }
-  if (group.id === 'settingSync') {
-    refreshScrollSyncIndicator();
-    return;
-  }
   compareWhenReady();
 }
 
@@ -363,7 +352,6 @@ function setSegmentedValue(groupId, value) {
   const segment = group.querySelector('.segment[data-value="' + value + '"]');
   if (segment === null || segment.classList.contains('is-selected')) return;
   selectSegment(group, segment);
-  if (groupId === 'settingSync') refreshScrollSyncIndicator();
   writeUrlState();
 }
 
@@ -454,49 +442,6 @@ async function loadFileIntoRole(role, file) {
   picker.meta.classList.remove('picker-error');
   persistDocuments();
   await compareWhenReady();
-}
-
-function buildMoveList(moveEntries) {
-  if (moveEntries.length === 0) {
-    elements.moveList.replaceChildren();
-    const empty = document.createElement('li');
-    empty.className = 'rail-empty';
-    empty.textContent = 'No moved blocks detected.';
-    elements.moveList.append(empty);
-    return;
-  }
-  elements.moveList.replaceChildren(...moveEntries.map((entry) => {
-    const row = document.createElement('button');
-    row.type = 'button';
-    row.className = 'move-row';
-    row.dataset.moveTarget = String(entry.position);
-
-    const badge = document.createElement('span');
-    badge.className = 'move-badge';
-    badge.textContent = String(entry.position);
-
-    const details = document.createElement('span');
-    const meta = document.createElement('span');
-    meta.className = 'move-meta';
-    const direction = document.createElement('span');
-    direction.textContent = entry.direction === 'earlier' ? '↑ pulled earlier' : '↓ pushed later';
-    const size = document.createElement('span');
-    size.textContent = entry.wordCount + 'w';
-    meta.append(direction, size);
-    if (entry.containsEdit) {
-      const edited = document.createElement('span');
-      edited.className = 'edited';
-      edited.textContent = 'edited';
-      meta.append(edited);
-    }
-    const preview = document.createElement('span');
-    preview.className = 'move-preview';
-    preview.textContent = entry.preview;
-    details.append(meta, preview);
-
-    row.append(badge, details);
-    return row;
-  }));
 }
 
 function stampMoveMembers(block, mark, position, direction, containsEdit) {
@@ -723,52 +668,6 @@ function locatePhrase(container, phrase) {
   return range;
 }
 
-function textIndexAtPoint(container, positions, x, y) {
-  const caret = caretAtPoint(x, y);
-  if (caret === null || caret.node.nodeType !== Node.TEXT_NODE) return -1;
-  if (!container.contains(caret.node)) return -1;
-  return positions.findIndex((position) => position.node === caret.node && position.offset >= caret.offset);
-}
-
-function rangeAtTextIndex(positions, index) {
-  const position = positions[index];
-  const range = document.createRange();
-  range.setStart(position.node, position.offset);
-  range.setEnd(position.node, Math.min(position.offset + 1, position.node.nodeValue.length));
-  return range;
-}
-
-const SHARED_TEXT_SEARCH_OFFSETS = [0, 70, -70, 160, -160, 300, -300, 500, -500, 800, -800];
-
-function firstTextIndexInside(positions, element) {
-  if (element === null) return -1;
-  return positions.findIndex((position) => element.contains(position.node));
-}
-
-function alignPanesAtPoint(sourcePane, targetPane, pointerX, pointerY, options) {
-  const settings = options || {};
-  const source = collectTextPositions(sourcePane);
-  let caretIndex = textIndexAtPoint(sourcePane, source.positions, pointerX, pointerY);
-  if (caretIndex === -1) caretIndex = firstTextIndexInside(source.positions, settings.fallbackElement || null);
-  if (caretIndex === -1) return false;
-  for (const offset of SHARED_TEXT_SEARCH_OFFSETS) {
-    const index = caretIndex + offset;
-    if (index < 0 || index >= source.positions.length) continue;
-    if (settings.avoidMovedText === true && sitsInsideMovedBlock(source.positions[index])) continue;
-    const phrase = source.normalized.slice(index, index + 90).trim();
-    if (phrase.length < 16) continue;
-    const targetRange = locatePhrase(targetPane, phrase);
-    if (targetRange === null) continue;
-    const sourceTop = rangeAtTextIndex(source.positions, index).getBoundingClientRect().top;
-    const correction = Math.round(targetRange.getBoundingClientRect().top - sourceTop);
-    if (Math.abs(correction) < 2) return true;
-    followerAdjustmentDeadline = performance.now() + 150;
-    targetPane.scrollTop += correction;
-    return true;
-  }
-  return false;
-}
-
 function restoreReadingAnchor(anchor) {
   if (anchor === null) return;
   const container = renderedNewSideContainer();
@@ -797,8 +696,6 @@ function membersOfMove(position) {
 
 function setMoveActive(position, active) {
   for (const member of membersOfMove(position)) member.classList.toggle('is-active', active);
-  const row = elements.moveList.querySelector('[data-move-target="' + position + '"]');
-  if (row !== null) row.classList.toggle('is-active', active);
 }
 
 function flashElement(element) {
@@ -867,7 +764,6 @@ async function compareWhenReady() {
     elements.spinnerText.textContent = 'Rendering…';
     await nextPaint();
 
-    let moveEntries = [];
     document.body.classList.toggle('split-view', splitView);
     if (splitView) {
       elements.diffOutput.replaceChildren();
@@ -877,7 +773,7 @@ async function compareWhenReady() {
       removeInlineHandlers(elements.paneNew);
       removeInlineHandlers(elements.paneOld);
       elements.panes.classList.remove('is-hidden');
-      moveEntries = annotateMoves(elements.paneNew, diffSettings.blockMinLength);
+      const moveEntries = annotateMoves(elements.paneNew, diffSettings.blockMinLength);
       annotateCounterpartMoves(elements.paneOld, diffSettings.blockMinLength, moveEntries);
       wireMoveHovering(elements.paneNew);
       wireMoveHovering(elements.paneOld);
@@ -890,16 +786,16 @@ async function compareWhenReady() {
       elements.diffOutput.classList.remove('is-hidden');
       elements.diffOutput.innerHTML = forwardMarkup;
       removeInlineHandlers(elements.diffOutput);
-      moveEntries = annotateMoves(elements.diffOutput, diffSettings.blockMinLength);
+      annotateMoves(elements.diffOutput, diffSettings.blockMinLength);
       wireMoveHovering(elements.diffOutput);
     }
 
-    buildMoveList(moveEntries);
-    elements.railTitle.textContent = 'moved blocks · ' + moveEntries.length;
-
     hideSpinner();
     elements.reportPanel.classList.remove('is-hidden');
-    if (splitView) buildPaneLinePairs();
+    if (splitView) {
+      buildPaneLinePairs();
+      positionScrollSyncIndicator();
+    }
     restoreReadingAnchor(readingAnchor);
     writeUrlState();
   } catch (error) {
@@ -989,38 +885,33 @@ function scrollBehavior() {
   return reducedMotionQuery.matches ? 'auto' : 'smooth';
 }
 
-const railBesideQuery = window.matchMedia('(min-width: 1040px)');
-
-function railIsBeside() {
-  return railBesideQuery.matches && !elements.layout.classList.contains('rail-collapsed');
-}
-
-function revealMoveRow(position) {
-  const row = elements.moveList.querySelector('[data-move-target="' + position + '"]');
-  if (row === null) return;
-  if (!railIsBeside()) {
-    flashElement(row);
-    return;
-  }
-  const list = elements.moveList;
-  const maximumScroll = list.scrollHeight - list.clientHeight;
-  if (maximumScroll <= 0) {
-    row.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
-  } else {
-    const listRectangle = list.getBoundingClientRect();
-    const rowRectangle = row.getBoundingClientRect();
-    const centeringOffset = (rowRectangle.top - listRectangle.top) - (list.clientHeight - rowRectangle.height) / 2;
-    const clamped = Math.max(0, Math.min(list.scrollTop + centeringOffset, maximumScroll));
-    list.scrollTo({ top: clamped, behavior: scrollBehavior() });
-  }
-  flashElement(row);
-}
+let scrollSyncIsEnabled = true;
 
 function scrollSyncEnabled() {
-  return segmentedValue('settingSync') === 'on';
+  return scrollSyncIsEnabled;
+}
+
+function setScrollSyncEnabled(enabled) {
+  if (scrollSyncIsEnabled === enabled) return;
+  scrollSyncIsEnabled = enabled;
+  refreshScrollSyncIndicator();
+  writeUrlState();
 }
 
 const paneLink = document.getElementById('paneLink');
+
+function positionScrollSyncIndicator() {
+  if (elements.panes.classList.contains('is-hidden')) return;
+  const panesRectangle = elements.panes.getBoundingClientRect();
+  const visibleTop = Math.max(panesRectangle.top, 0);
+  const visibleBottom = Math.min(panesRectangle.bottom, window.innerHeight);
+  if (visibleBottom <= visibleTop) return;
+  const centreWithinPanes = (visibleTop + visibleBottom) / 2 - panesRectangle.top;
+  paneLink.style.top = Math.round(centreWithinPanes - paneLink.offsetHeight / 2) + 'px';
+}
+
+window.addEventListener('scroll', positionScrollSyncIndicator, { passive: true });
+window.addEventListener('resize', positionScrollSyncIndicator);
 
 function refreshScrollSyncIndicator() {
   const linked = scrollSyncEnabled();
@@ -1030,7 +921,7 @@ function refreshScrollSyncIndicator() {
 }
 
 paneLink.addEventListener('click', () => {
-  setSegmentedValue('settingSync', scrollSyncEnabled() ? 'off' : 'on');
+  setScrollSyncEnabled(!scrollSyncEnabled());
 });
 
 const MINIMUM_SYNC_LINE_LENGTH = 6;
@@ -1039,6 +930,7 @@ const MINIMUM_SYNC_LINE_SIMILARITY = 0.5;
 let paneLinePairs = [];
 let paneLinePairsAreCurrent = false;
 let hoveredPane = null;
+let hoveredPointerY = null;
 let followerAdjustmentDeadline = 0;
 
 function lineExtentWithinPane(pane, line) {
@@ -1048,11 +940,6 @@ function lineExtentWithinPane(pane, line) {
   const rectangle = range.getBoundingClientRect();
   const paneTop = pane.getBoundingClientRect().top - pane.scrollTop;
   return { top: Math.round(rectangle.top - paneTop), bottom: Math.round(rectangle.bottom - paneTop) };
-}
-
-function sitsInsideMovedBlock(position) {
-  const parent = position.node.parentElement;
-  return parent !== null && parent.closest('[data-move]') !== null;
 }
 
 function collectSyncLines(container) {
@@ -1197,56 +1084,22 @@ function buildPaneLinePairs() {
   }
 }
 
-function anchorPairForViewport(sourceKey, scrollTop, viewportHeight) {
+function anchorPairNearestOffset(sourceKey, focusOffset) {
   if (paneLinePairs.length === 0) return null;
   let low = 0;
   let high = paneLinePairs.length;
   while (low < high) {
     const middle = (low + high) >> 1;
-    if (paneLinePairs[middle][sourceKey] < scrollTop) low = middle + 1;
+    if (paneLinePairs[middle][sourceKey] < focusOffset) low = middle + 1;
     else high = middle;
   }
-  const firstBelowTop = low < paneLinePairs.length ? paneLinePairs[low] : null;
-  if (firstBelowTop !== null && firstBelowTop[sourceKey] - scrollTop <= viewportHeight) return firstBelowTop;
-  const lastAboveTop = low > 0 ? paneLinePairs[low - 1] : null;
-  if (firstBelowTop === null) return lastAboveTop;
-  if (lastAboveTop === null) return firstBelowTop;
-  return scrollTop - lastAboveTop[sourceKey] <= firstBelowTop[sourceKey] - scrollTop ? lastAboveTop : firstBelowTop;
-}
-
-const LINE_CLICK_TOLERANCE = 10;
-
-let manualAlignmentDeadline = 0;
-
-function pairAtPaneOffset(sourceKey, bottomKey, offsetWithinContent) {
-  for (const pair of paneLinePairs) {
-    if (offsetWithinContent < pair[sourceKey] - LINE_CLICK_TOLERANCE) return null;
-    if (offsetWithinContent <= pair[bottomKey] + LINE_CLICK_TOLERANCE) return pair;
-  }
-  return null;
-}
-
-function centeringScrollTop(pane, top, bottom) {
-  const extent = Math.min(bottom - top, pane.clientHeight * 0.6);
-  const desired = Math.round(top - (pane.clientHeight - extent) / 2);
-  return Math.max(0, Math.min(desired, pane.scrollHeight - pane.clientHeight));
-}
-
-function centreMatchedLineInBothPanes(sourcePane, pointerY) {
-  ensurePaneLinePairs();
-  const sourceIsOld = sourcePane === elements.paneOld;
-  const targetPane = sourceIsOld ? elements.paneNew : elements.paneOld;
-  const sourceKey = sourceIsOld ? 'oldOffset' : 'newOffset';
-  const sourceBottomKey = sourceIsOld ? 'oldBottom' : 'newBottom';
-  const targetKey = sourceIsOld ? 'newOffset' : 'oldOffset';
-  const targetBottomKey = sourceIsOld ? 'newBottom' : 'oldBottom';
-  const offsetWithinContent = pointerY - sourcePane.getBoundingClientRect().top + sourcePane.scrollTop;
-  const pair = pairAtPaneOffset(sourceKey, sourceBottomKey, offsetWithinContent);
-  if (pair === null) return false;
-  manualAlignmentDeadline = performance.now() + 400;
-  sourcePane.scrollTop = centeringScrollTop(sourcePane, pair[sourceKey], pair[sourceBottomKey]);
-  targetPane.scrollTop = centeringScrollTop(targetPane, pair[targetKey], pair[targetBottomKey]);
-  return true;
+  const firstBelowFocus = low < paneLinePairs.length ? paneLinePairs[low] : null;
+  const lastAboveFocus = low > 0 ? paneLinePairs[low - 1] : null;
+  if (firstBelowFocus === null) return lastAboveFocus;
+  if (lastAboveFocus === null) return firstBelowFocus;
+  return focusOffset - lastAboveFocus[sourceKey] <= firstBelowFocus[sourceKey] - focusOffset
+    ? lastAboveFocus
+    : firstBelowFocus;
 }
 
 function ensurePaneLinePairs() {
@@ -1254,30 +1107,48 @@ function ensurePaneLinePairs() {
   buildPaneLinePairs();
 }
 
-function followWithSynchronisedScroll(sourcePane) {
+function focusOffsetWithinPane(pane) {
+  if (hoveredPointerY === null) return pane.scrollTop;
+  const offsetWithinContent = hoveredPointerY - pane.getBoundingClientRect().top + pane.scrollTop;
+  return Math.max(pane.scrollTop, Math.min(offsetWithinContent, pane.scrollTop + pane.clientHeight));
+}
+
+function followWithSynchronisedScroll(sourcePane, animateFollower) {
   ensurePaneLinePairs();
   const targetPane = sourcePane === elements.paneOld ? elements.paneNew : elements.paneOld;
   const sourceKey = sourcePane === elements.paneOld ? 'oldOffset' : 'newOffset';
   const targetKey = sourcePane === elements.paneOld ? 'newOffset' : 'oldOffset';
-  const anchor = anchorPairForViewport(sourceKey, sourcePane.scrollTop, sourcePane.clientHeight);
+  const anchor = anchorPairNearestOffset(sourceKey, focusOffsetWithinPane(sourcePane));
   const desired = anchor === null ? 0 : anchor[targetKey] - (anchor[sourceKey] - sourcePane.scrollTop);
   const clamped = Math.max(0, Math.min(Math.round(desired), targetPane.scrollHeight - targetPane.clientHeight));
   if (Math.abs(clamped - targetPane.scrollTop) < 2) return;
   followerAdjustmentDeadline = performance.now() + 150;
+  if (animateFollower === true) {
+    targetPane.scrollTo({ top: clamped, behavior: scrollBehavior() });
+    return;
+  }
   targetPane.scrollTop = clamped;
 }
 
 for (const pane of [elements.paneOld, elements.paneNew]) {
-  pane.addEventListener('pointerenter', () => { hoveredPane = pane; });
-  pane.addEventListener('pointerdown', () => { hoveredPane = pane; });
-  pane.addEventListener('wheel', () => { hoveredPane = pane; }, { passive: true });
-  pane.addEventListener('pointerleave', () => { if (hoveredPane === pane) hoveredPane = null; });
+  const trackPointer = (event) => {
+    hoveredPane = pane;
+    hoveredPointerY = event.clientY;
+  };
+  pane.addEventListener('pointerenter', trackPointer);
+  pane.addEventListener('pointermove', trackPointer);
+  pane.addEventListener('pointerdown', trackPointer);
+  pane.addEventListener('wheel', trackPointer, { passive: true });
+  pane.addEventListener('pointerleave', () => {
+    if (hoveredPane !== pane) return;
+    hoveredPane = null;
+    hoveredPointerY = null;
+  });
   pane.addEventListener('scroll', () => {
     if (!currentViewIsSplit() || !scrollSyncEnabled()) return;
-    if (performance.now() < manualAlignmentDeadline) return;
     if (hoveredPane !== null && hoveredPane !== pane) return;
     if (hoveredPane === null && performance.now() < followerAdjustmentDeadline) return;
-    followWithSynchronisedScroll(pane);
+    followWithSynchronisedScroll(pane, false);
   }, { passive: true });
 }
 
@@ -1286,18 +1157,16 @@ for (const container of [elements.diffOutput, elements.paneOld, elements.paneNew
     const member = event.target.closest('[data-move]');
     if (member === null || member.dataset.minorMove === 'true') {
       if (currentViewIsSplit() && container !== elements.diffOutput) {
-        const targetPane = container === elements.paneOld ? elements.paneNew : elements.paneOld;
-        if (!centreMatchedLineInBothPanes(container, event.clientY)) {
-          alignPanesAtPoint(container, targetPane, event.clientX, event.clientY, {
-            fallbackElement: event.target.closest('*'),
-            avoidMovedText: true,
-          });
+        const turningSyncOn = !scrollSyncEnabled();
+        setScrollSyncEnabled(turningSyncOn);
+        if (turningSyncOn) {
+          hoveredPointerY = event.clientY;
+          followWithSynchronisedScroll(container, true);
         }
-        setSegmentedValue('settingSync', scrollSyncEnabled() ? 'off' : 'on');
       }
       return;
     }
-    if (currentViewIsSplit()) setSegmentedValue('settingSync', 'off');
+    if (currentViewIsSplit()) setScrollSyncEnabled(false);
     const position = member.dataset.move;
     if (currentViewIsSplit()) {
       const otherPane = container === elements.paneOld ? elements.paneNew : elements.paneOld;
@@ -1316,45 +1185,17 @@ for (const container of [elements.diffOutput, elements.paneOld, elements.paneNew
       }
     }
     flashElement(member);
-    revealMoveRow(position);
   });
 }
 
-elements.moveList.addEventListener('click', (event) => {
-  const row = event.target.closest('[data-move-target]');
-  if (row === null) return;
-  const position = row.dataset.moveTarget;
-  if (currentViewIsSplit()) {
-    for (const pane of [elements.paneOld, elements.paneNew]) {
-      const block = pane.querySelector('[data-move-role="block"][data-move="' + position + '"]');
-      if (block === null) continue;
-      scrollWithinContainer(pane, block);
-      flashElement(block);
-    }
-    return;
-  }
-  const block = elements.diffOutput.querySelector('[data-move-role="block"][data-move="' + position + '"]');
-  if (block === null) return;
-  block.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
-  for (const member of membersOfMove(position)) flashElement(member);
-});
-
-const railToggle = document.getElementById('railToggle');
-
-function setRailCollapsed(collapsed) {
-  elements.layout.classList.toggle('rail-collapsed', collapsed);
-  railToggle.textContent = collapsed ? '\u203a' : '\u2039';
-  railToggle.setAttribute('aria-expanded', String(!collapsed));
-  railToggle.title = collapsed ? 'Show moved blocks' : 'Collapse moved blocks';
-}
-
-railToggle.addEventListener('click', () => {
-  setRailCollapsed(!elements.layout.classList.contains('rail-collapsed'));
-  writeUrlState();
-});
-
 function maximumPageScroll() {
   return document.documentElement.scrollHeight - window.innerHeight;
+}
+
+function scrollPageBy(amount) {
+  const before = window.scrollY;
+  window.scrollBy(0, amount);
+  return window.scrollY !== before;
 }
 
 elements.panes.addEventListener('wheel', (event) => {
@@ -1363,23 +1204,20 @@ elements.panes.addEventListener('wheel', (event) => {
   const pageRoom = maximumPageScroll();
   if (pageRoom <= 0) return;
   const scrollingDown = event.deltaY > 0;
-  if (scrollingDown && window.scrollY < pageRoom) {
-    window.scrollBy(0, event.deltaY);
-    event.preventDefault();
+  if (scrollingDown) {
+    const remaining = pageRoom - window.scrollY;
+    if (remaining <= 0) return;
+    if (scrollPageBy(Math.min(event.deltaY, remaining))) event.preventDefault();
     return;
   }
-  if (!scrollingDown && window.scrollY > 0 && paneBody.scrollTop <= 0) {
-    window.scrollBy(0, event.deltaY);
-    event.preventDefault();
-  }
+  if (paneBody.scrollTop > 0 || window.scrollY <= 0) return;
+  if (scrollPageBy(event.deltaY)) event.preventDefault();
 }, { passive: false });
 
 const URL_STATE_FIELDS = [
   ['view', 'settingView'],
-  ['sync', 'settingSync'],
   ['scope', 'settingScope'],
   ['unchanged', 'settingUnchanged'],
-  ['moves', 'settingMoves'],
   ['detail', 'settingDetail'],
 ];
 
@@ -1407,8 +1245,8 @@ function applyScrollFraction(fraction) {
 function writeUrlState() {
   const parameters = new URLSearchParams();
   for (const [key, groupId] of URL_STATE_FIELDS) parameters.set(key, segmentedValue(groupId));
+  parameters.set('sync', scrollSyncIsEnabled ? 'on' : 'off');
   parameters.set('min', sensitivityControl.value);
-  parameters.set('rail', elements.layout.classList.contains('rail-collapsed') ? 'collapsed' : 'open');
   const fraction = currentScrollFraction();
   if (fraction !== null) parameters.set('at', fraction.toFixed(4));
   try {
@@ -1428,15 +1266,14 @@ function applyUrlState() {
     if (segment === null) continue;
     selectSegment(group, segment);
   }
-  setRailCollapsed(parameters.get('rail') === 'collapsed');
   document.body.classList.toggle('split-view', segmentedValue('settingView') === 'split');
+  scrollSyncIsEnabled = parameters.get('sync') !== 'off';
   refreshScrollSyncIndicator();
   const minimum = parameters.get('min');
   if (minimum !== null && Array.from(sensitivityControl.options).some((option) => option.value === minimum)) {
     sensitivityControl.value = minimum;
   }
   document.body.classList.toggle('dim-unchanged', segmentedValue('settingUnchanged') === 'dim');
-  document.body.classList.toggle('plain-moves', segmentedValue('settingMoves') === 'off');
   const fraction = Number(parameters.get('at'));
   return Number.isFinite(fraction) && fraction > 0 ? fraction : null;
 }
@@ -1460,7 +1297,7 @@ restorePersistedDocuments().then(() => {
   if (initialScrollFraction === null) return;
   window.setTimeout(() => {
     applyScrollFraction(initialScrollFraction);
-    if (currentViewIsSplit() && scrollSyncEnabled()) followWithSynchronisedScroll(elements.paneNew);
+    if (currentViewIsSplit() && scrollSyncEnabled()) followWithSynchronisedScroll(elements.paneNew, false);
   }, 0);
 });
 

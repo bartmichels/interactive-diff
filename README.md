@@ -14,11 +14,13 @@ preserved.
 * Side by side: the original document on the left at its own ordering, the new document on
   the right, with matching move numbers on both sides.
 
-Moved blocks are listed in a collapsible index. Clicking a moved block jumps to its
-counterpart; with scroll sync off, clicking any text aligns the opposite pane on the
-nearest shared wording. Settings and the approximate reading position are kept in the URL
-fragment; the selected documents are kept in browser storage, so a refresh restores the
-comparison.
+Side by side keeps both panes scrolled together, anchored on the shared line nearest the
+pointer, so the text under the cursor stays level on both sides. Moved blocks are left out
+of that anchoring. The link badge between the panes shows whether sync is on and toggles
+it; so does clicking anywhere in either pane, and turning sync on aligns the panes on the
+clicked line. Clicking a moved block jumps to its counterpart and turns sync off. Settings
+and the approximate reading position are kept in the URL fragment; the selected documents
+are kept in browser storage, so a refresh restores the comparison.
 
 The diff engine is [wikEdDiff](https://en.wikipedia.org/wiki/User:Cacycle/diff) 1.2.4 by
 Cacycle, vendored as `src/wikeddiff.js`.

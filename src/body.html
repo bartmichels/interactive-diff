@@ -29,19 +29,13 @@
           <span class="legend-item"><span class="swatch is-insert"></span>added</span>
           <span class="legend-item"><span class="swatch is-delete"></span>removed</span>
           <span class="legend-item"><span class="swatch is-move"></span>moved</span>
-          <span class="legend-item"><span class="swatch is-origin"></span>↑↓ came from</span>
+          <span class="legend-item legend-origin"><span class="swatch is-origin"></span>↑↓ came from</span>
         </div>
         <div class="controls">
           <span class="control-field">view
             <span class="segmented" id="settingView" role="radiogroup" aria-label="Layout">
               <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="inline">unified</button>
               <button type="button" class="segment" role="radio" aria-checked="false" data-value="split">side by side</button>
-            </span>
-          </span>
-          <span class="control-field is-split-only" id="syncField">scroll sync
-            <span class="segmented" id="settingSync" role="radiogroup" aria-label="Synchronised scrolling">
-              <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="on">on</button>
-              <button type="button" class="segment" role="radio" aria-checked="false" data-value="off">off</button>
             </span>
           </span>
           <span class="control-field">show
@@ -54,12 +48,6 @@
             <span class="segmented" id="settingUnchanged" role="radiogroup" aria-label="Unchanged text">
               <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="normal">normal</button>
               <button type="button" class="segment" role="radio" aria-checked="false" data-value="dim">dimmed</button>
-            </span>
-          </span>
-          <span class="control-field">moves
-            <span class="segmented" id="settingMoves" role="radiogroup" aria-label="Moved block marking">
-              <button type="button" class="segment is-selected" role="radio" aria-checked="true" data-value="marked">marked</button>
-              <button type="button" class="segment" role="radio" aria-checked="false" data-value="off">off</button>
             </span>
           </span>
           <span class="control-field">detail
@@ -79,14 +67,7 @@
         </div>
       </div>
 
-      <div class="layout" id="layout">
-        <aside class="rail">
-          <div class="rail-head">
-            <span class="rail-title" id="railTitle">moved blocks</span>
-            <button type="button" class="rail-toggle" id="railToggle" aria-expanded="true" aria-controls="moveList" title="Collapse moved blocks">‹</button>
-          </div>
-          <ul class="move-list" id="moveList"></ul>
-        </aside>
+      <div class="layout">
         <main class="document">
           <div id="diffOutput"></div>
           <div class="panes is-hidden" id="panes">
