@@ -242,7 +242,8 @@ let compare_when_ready elements =
             && String.equal old_entry.text new_entry.text
           in
           let run_diff first second =
-            Diff_engine.Engine.diff ~settings ~old_text:first ~new_text:second
+            Diff_engine.Diff_html.render ~settings
+              (Diff_engine.Engine.compare ~settings ~old_text:first ~new_text:second)
           in
           let markup_pair () =
             if everything_is_unchanged then (None, None)
