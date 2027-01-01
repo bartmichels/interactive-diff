@@ -11,10 +11,6 @@ dune-project
 src/
     *.html
     dune
-    engine/
-        dune
-        *.ml
-        *.mli
     document/
         dune
         *.ml
@@ -28,7 +24,6 @@ src/
         *.ml
         *.mli
 test/
-    dune
     unit/
         dune
         *.ml
@@ -38,11 +33,7 @@ test/
         *.ml
         *.mli
         *.js
-    oracle/
-        *.js
-    fixtures/
-        *.txt
-        *.odt
 .github/
+    dependabot.yml
     workflows/
         *.yml
