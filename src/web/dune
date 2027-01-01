@@ -1,0 +1,3 @@
+(library
+ (name diff_web)
+ (libraries brr diff_engine document_text))

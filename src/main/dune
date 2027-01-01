@@ -1,0 +1,5 @@
+(executable
+ (name compare_documents)
+ (modes js)
+ (libraries diff_web)
+ (js_of_ocaml))
