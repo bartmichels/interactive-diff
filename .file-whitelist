@@ -1,12 +1,45 @@
 .file-whitelist
 .gitignore
+.ocamlformat
 LICENSE
 README.md
 build.py
-compare-documents.html
+dune
+dune-project
 src/
     *.html
-    *.js
+    dune
+    engine/
+        dune
+        *.ml
+        *.mli
+    document/
+        dune
+        *.ml
+        *.mli
+    web/
+        dune
+        *.ml
+        *.mli
+    main/
+        dune
+        *.ml
+        *.mli
+test/
+    dune
+    unit/
+        dune
+        *.ml
+        *.mli
+    end_to_end/
+        dune
+        *.ml
+        *.mli
+    oracle/
+        *.js
+    fixtures/
+        *.txt
+        *.odt
 .github/
     workflows/
         *.yml
