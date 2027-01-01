@@ -30,6 +30,8 @@ val scroll_height : Brr.El.t -> float
 val client_height : Brr.El.t -> float
 val offset_height : Brr.El.t -> float
 val first_element_child : Brr.El.t -> Brr.El.t option
+val first_child_node : Brr.El.t -> Brr.El.t option
+val next_sibling_node : Brr.El.t -> Brr.El.t option
 val event_target_element : 'a Brr.Ev.t -> Brr.El.t
 val event_related_target_element : 'a Brr.Ev.t -> Brr.El.t option
 val first_dropped_file : 'a Brr.Ev.t -> Brr.File.t option

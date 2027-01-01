@@ -60,25 +60,42 @@ let letter_and_digit_runs text =
 
 let words_of text = letter_and_digit_runs text
 
-let word_overlap_ratio_of_words first_words second_words =
-  let first_count = List.length first_words in
-  let second_count = List.length second_words in
+type word_interner = { identifier_by_word : (string, int) Hashtbl.t }
+type word_multiset = int array
+
+let create_word_interner () = { identifier_by_word = Hashtbl.create 1024 }
+
+let identifier_of_word interner word =
+  match Hashtbl.find_opt interner.identifier_by_word word with
+  | Some identifier -> identifier
+  | None ->
+    let identifier = Hashtbl.length interner.identifier_by_word in
+    Hashtbl.add interner.identifier_by_word word identifier;
+    identifier
+
+let intern_words_of interner text =
+  let identifiers = Array.of_list (List.map (identifier_of_word interner) (words_of text)) in
+  Array.sort Int.compare identifiers;
+  identifiers
+
+let word_overlap_ratio_of_multisets first_identifiers second_identifiers =
+  let first_count = Array.length first_identifiers in
+  let second_count = Array.length second_identifiers in
   if first_count = 0 || second_count = 0 then 0.
   else (
-    let remaining = Hashtbl.create (second_count * 2) in
-    List.iter
-      (fun word ->
-        let already = match Hashtbl.find_opt remaining word with Some count -> count | None -> 0 in
-        Hashtbl.replace remaining word (already + 1))
-      second_words;
     let shared = ref 0 in
-    List.iter
-      (fun word ->
-        let available = match Hashtbl.find_opt remaining word with Some count -> count | None -> 0 in
-        if available > 0 then (
-          Hashtbl.replace remaining word (available - 1);
-          incr shared))
-      first_words;
+    let first_cursor = ref 0 in
+    let second_cursor = ref 0 in
+    while !first_cursor < first_count && !second_cursor < second_count do
+      let first_identifier : int = first_identifiers.(!first_cursor) in
+      let second_identifier : int = second_identifiers.(!second_cursor) in
+      if Int.equal first_identifier second_identifier then (
+        incr shared;
+        incr first_cursor;
+        incr second_cursor)
+      else if first_identifier < second_identifier then incr first_cursor
+      else incr second_cursor
+    done;
     float_of_int !shared /. float_of_int (Int.max first_count second_count))
 
 let common_prefix_length first second =
@@ -96,4 +113,7 @@ let common_prefix_length first second =
   count 0
 
 let word_overlap_ratio first_text second_text =
-  word_overlap_ratio_of_words (words_of first_text) (words_of second_text)
+  let interner = create_word_interner () in
+  word_overlap_ratio_of_multisets
+    (intern_words_of interner first_text)
+    (intern_words_of interner second_text)

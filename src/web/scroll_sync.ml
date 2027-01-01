@@ -8,7 +8,10 @@ type index_pair = { new_index : int; old_index : int }
 let pane_line_pairs : line_pair array ref = ref [||]
 let pane_line_pairs_are_current = ref false
 
-let line_top_within_pane pane (line : Text_positions.sync_line) =
+let content_top_of_pane pane =
+  (Dom_extras.bounding_rectangle pane).Dom_extras.top -. Dom_extras.scroll_top pane
+
+let line_top_within_pane ~pane_top (line : Text_positions.sync_line) =
   let start_position = line.start_position in
   let end_position = line.end_position in
   let range = Brr.Range.create () in
@@ -20,9 +23,6 @@ let line_top_within_pane pane (line : Text_positions.sync_line) =
   in
   Brr.Range.set_end range end_node end_offset;
   let line_rectangle = Dom_extras.range_rectangle range in
-  let pane_top =
-    (Dom_extras.bounding_rectangle pane).Dom_extras.top -. Dom_extras.scroll_top pane
-  in
   Javascript_math.round (line_rectangle.Dom_extras.top -. pane_top)
 
 let longest_increasing_subsequence values =
@@ -66,14 +66,17 @@ let unique_line_index_by_text texts =
     texts;
   index_by_text
 
-let match_edited_lines ~new_words ~old_words ~new_start ~new_end ~old_start ~old_end ~collected =
+let match_edited_lines ~new_word_multisets ~old_word_multisets ~new_start ~new_end ~old_start
+    ~old_end ~collected =
   let old_cursor = ref old_start in
   for new_index = new_start to new_end - 1 do
     let best_index = ref (-1) in
     let best_score = ref minimum_sync_line_similarity in
     for old_index = !old_cursor to old_end - 1 do
       let score =
-        Text_similarity.word_overlap_ratio_of_words new_words.(new_index) old_words.(old_index)
+        Text_similarity.word_overlap_ratio_of_multisets
+          new_word_multisets.(new_index)
+          old_word_multisets.(old_index)
       in
       if score > !best_score then (
         best_score := score;
@@ -84,7 +87,7 @@ let match_edited_lines ~new_words ~old_words ~new_start ~new_end ~old_start ~old
       old_cursor := !best_index + 1)
   done
 
-let match_lines_in_order ~new_texts ~old_texts ~new_words ~old_words =
+let match_lines_in_order ~new_texts ~old_texts ~new_word_multisets ~old_word_multisets =
   let unique_old = unique_line_index_by_text old_texts in
   let unique_new = unique_line_index_by_text new_texts in
   let identical = Dynarray.create () in
@@ -111,7 +114,7 @@ let match_lines_in_order ~new_texts ~old_texts ~new_words ~old_words =
   in
   List.iter
     (fun anchor ->
-      match_edited_lines ~new_words ~old_words
+      match_edited_lines ~new_word_multisets ~old_word_multisets
         ~new_start:(!previous_new_index + 1)
         ~new_end:anchor.new_index
         ~old_start:(!previous_old_index + 1)
@@ -138,17 +141,20 @@ let build_pane_line_pairs (elements : Page_elements.t) =
     let old_lines = Array.of_list (Text_positions.collect_sync_lines ~root:old_pane) in
     let new_texts = Array.map (fun (line : Text_positions.sync_line) -> line.text) new_lines in
     let old_texts = Array.map (fun (line : Text_positions.sync_line) -> line.text) old_lines in
-    let new_words = Array.map Text_similarity.words_of new_texts in
-    let old_words = Array.map Text_similarity.words_of old_texts in
+    let interner = Text_similarity.create_word_interner () in
+    let new_word_multisets = Array.map (Text_similarity.intern_words_of interner) new_texts in
+    let old_word_multisets = Array.map (Text_similarity.intern_words_of interner) old_texts in
+    let new_pane_top = content_top_of_pane new_pane in
+    let old_pane_top = content_top_of_pane old_pane in
     pane_line_pairs :=
       Array.of_list
         (List.map
            (fun pair ->
              {
-               new_offset = line_top_within_pane new_pane new_lines.(pair.new_index);
-               old_offset = line_top_within_pane old_pane old_lines.(pair.old_index);
+               new_offset = line_top_within_pane ~pane_top:new_pane_top new_lines.(pair.new_index);
+               old_offset = line_top_within_pane ~pane_top:old_pane_top old_lines.(pair.old_index);
              })
-           (match_lines_in_order ~new_texts ~old_texts ~new_words ~old_words)))
+           (match_lines_in_order ~new_texts ~old_texts ~new_word_multisets ~old_word_multisets)))
 
 let ensure_pane_line_pairs elements =
   if Array.length !pane_line_pairs > 0 || !pane_line_pairs_are_current then ()

@@ -34,7 +34,7 @@ let comes_before reference element =
   in
   relation land document_position_following <> 0
 
-let is_rendered element = El.offset_parent element <> None
+let is_rendered element = Option.is_some (El.offset_parent element)
 
 let rectangle_of_object rectangle_object =
   {
@@ -135,6 +135,10 @@ let offset_height element = Jv.Float.get (element_object element) "offsetHeight"
 
 let first_element_child element =
   Jv.to_option El.of_jv (Jv.get (element_object element) "firstElementChild")
+
+let first_child_node element = Option.map El.of_jv (Jv.find (element_object element) "firstChild")
+
+let next_sibling_node node = Option.map El.of_jv (Jv.find (element_object node) "nextSibling")
 
 let event_target_element event = El.of_jv (Ev.target_to_jv (Ev.target event))
 

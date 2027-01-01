@@ -9,16 +9,22 @@ type sync_line = { text : string; start_position : position; end_position : posi
 let is_whitespace_code_unit code_unit =
   Jstr.is_empty (Jstr.trim code_unit)
 
+let deleted_text_class = Jstr.v "wikEdDiffDelete"
+
 let fold_visible_text_nodes ~root ~f =
-  let rec walk_element element =
-    let children = Brr.El.children element in
-    List.iter (fun child ->
+  let rec walk_element element = walk_siblings (Dom_extras.first_child_node element)
+  and walk_siblings node =
+    match node with
+    | None -> ()
+    | Some child ->
+      let following = Dom_extras.next_sibling_node child in
       if Brr.El.is_txt child then f child
-      else if Brr.El.is_el child then (
-        let is_deleted = Brr.El.class' (Jstr.v "wikEdDiffDelete") child in
-        if is_deleted || not (Dom_extras.is_rendered child) then ()
-        else walk_element child)
-    ) children
+      else if
+        Brr.El.is_el child
+        && (not (Brr.El.class' deleted_text_class child))
+        && Dom_extras.is_rendered child
+      then walk_element child;
+      walk_siblings following
   in
   walk_element root
 
