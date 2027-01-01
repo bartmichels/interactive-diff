@@ -23,8 +23,8 @@ let normalize_line_endings raw_text =
 
 let accumulate_word_counts word_counts spans text =
   List.iter
-    (fun (span_start, span_end_exclusive) ->
-      let word = String.sub text span_start (span_end_exclusive - span_start) in
+    (fun (span_start, span_length) ->
+      let word = String.sub text span_start span_length in
       let current_count = try Hashtbl.find word_counts word with Not_found -> 0 in
       Hashtbl.replace word_counts word (current_count + 1))
     spans
@@ -51,5 +51,10 @@ let refine_unlinked_tokens t level =
       if Token_index.is_none token.link then
         let pieces = Lexer.pieces_for_level level token.text in
         Token_store.replace_token_with_pieces t.token_store ~position ~pieces)
+
+let split_token_into_characters t position =
+  let token = Token_store.token_at t.token_store position in
+  let pieces = Lexer.pieces_for_level Split_level.Character token.text in
+  Token_store.replace_token_with_pieces t.token_store ~position ~pieces
 
 let enumerate_tokens t = Token_store.enumerate_linked_tokens t.token_store

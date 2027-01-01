@@ -1,22 +1,5 @@
 let oracle_file_path = "../fixtures/lexer_oracle.txt"
 
-let decode_hexadecimal encoded =
-  let decoded = Buffer.create (String.length encoded / 2) in
-  let digit_value character =
-    match character with
-    | '0' .. '9' -> Char.code character - Char.code '0'
-    | 'a' .. 'f' -> Char.code character - Char.code 'a' + 10
-    | 'A' .. 'F' -> Char.code character - Char.code 'A' + 10
-    | _ -> invalid_arg "decode_hexadecimal"
-  in
-  let position = ref 0 in
-  while !position + 1 < String.length encoded do
-    Buffer.add_char decoded
-      (Char.chr ((digit_value encoded.[!position] * 16) + digit_value encoded.[!position + 1]));
-    position := !position + 2
-  done;
-  Buffer.contents decoded
-
 let parse_spans text =
   String.split_on_char ' ' (String.trim text)
   |> List.filter (fun field -> String.length field > 0)
@@ -53,7 +36,7 @@ let read_oracle_cases () =
            in
            if keyword = "case" then (
              flush_current_case ();
-             current_input := decode_hexadecimal (String.trim remainder);
+             current_input := Hexadecimal.decode (String.trim remainder);
              current_patterns := [])
            else current_patterns := (keyword, parse_spans remainder) :: !current_patterns
      done
