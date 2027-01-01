@@ -388,28 +388,67 @@ let codepoint_is_in_sorted_ranges ranges codepoint =
 let is_letter_or_digit codepoint = codepoint_is_in_sorted_ranges letter_or_digit_ranges codepoint
 
 let blank_ranges =
-  [| (0x0020, 0x0020); (0x0009, 0x0009); (0x000B, 0x000B); (0x2000, 0x200B); (0x202F, 0x202F)
-   ; (0x205F, 0x205F); (0x3000, 0x3000)
+  [|
+    (0x0020, 0x0020);
+    (0x0009, 0x0009);
+    (0x000B, 0x000B);
+    (0x2000, 0x200B);
+    (0x202F, 0x202F);
+    (0x205F, 0x205F);
+    (0x3000, 0x3000);
   |]
 
 let newline_codepoints = [| 0x000A; 0x000D; 0x0085; 0x2028 |]
 let new_paragraph_codepoints = [| 0x000C; 0x2029 |]
 
 let full_stop_codepoints =
-  [| Char.code '.'; 0x0589; 0x06D4; 0x0701; 0x0702; 0x0964; 0x0DF4; 0x1362; 0x166E; 0x1803
-   ; 0x1809; 0x2CF9; 0x2CFE; 0x2E3C; 0x3002; 0xA4FF; 0xA60E; 0xA6F3; 0xFE52; 0xFF0E; 0xFF61
+  [|
+    Char.code '.';
+    0x0589;
+    0x06D4;
+    0x0701;
+    0x0702;
+    0x0964;
+    0x0DF4;
+    0x1362;
+    0x166E;
+    0x1803;
+    0x1809;
+    0x2CF9;
+    0x2CFE;
+    0x2E3C;
+    0x3002;
+    0xA4FF;
+    0xA60E;
+    0xA6F3;
+    0xFE52;
+    0xFF0E;
+    0xFF61;
   |]
 
 let exclamation_mark_codepoints =
   [| Char.code '!'; 0x01C3; 0x055C; 0x07F9; 0x1944; 0x203C; 0x2048; 0xFE15; 0xFE57; 0xFF01 |]
 
 let question_mark_codepoints =
-  [| Char.code '?'; 0x037E; 0x055E; 0x061F; 0x1367; 0x1945; 0x2047; 0x2049; 0x2CFA; 0x2CFB
-   ; 0x2E2E; 0xA60F; 0xA6F7; 0xFE56; 0xFF1F
+  [|
+    Char.code '?';
+    0x037E;
+    0x055E;
+    0x061F;
+    0x1367;
+    0x1945;
+    0x2047;
+    0x2049;
+    0x2CFA;
+    0x2CFB;
+    0x2E2E;
+    0xA60F;
+    0xA6F7;
+    0xFE56;
+    0xFF1F;
   |]
 
 let other_sentence_terminator_codepoints = [| Char.code ':'; Char.code ';' |]
-
 let array_contains_codepoint codepoints codepoint = Array.exists (Int.equal codepoint) codepoints
 
 let is_blank codepoint =
@@ -425,3 +464,25 @@ let is_sentence_terminator codepoint =
   || array_contains_codepoint exclamation_mark_codepoints codepoint
   || array_contains_codepoint question_mark_codepoints codepoint
   || array_contains_codepoint other_sentence_terminator_codepoints codepoint
+
+let is_excluded_from_any_character_pattern codepoint =
+  codepoint = 0x000A || codepoint = 0x000D || codepoint = 0x2028 || codepoint = 0x2029
+
+let is_ascii_word_character codepoint =
+  (codepoint >= Char.code 'a' && codepoint <= Char.code 'z')
+  || (codepoint >= Char.code 'A' && codepoint <= Char.code 'Z')
+  || (codepoint >= Char.code '0' && codepoint <= Char.code '9')
+  || codepoint = Char.code '_'
+
+let is_javascript_whitespace codepoint =
+  (codepoint >= 0x0009 && codepoint <= 0x000D)
+  || codepoint = 0x0020
+  || codepoint = 0x00A0
+  || codepoint = 0x1680
+  || (codepoint >= 0x2000 && codepoint <= 0x200A)
+  || codepoint = 0x2028
+  || codepoint = 0x2029
+  || codepoint = 0x202F
+  || codepoint = 0x205F
+  || codepoint = 0x3000
+  || codepoint = 0xFEFF
