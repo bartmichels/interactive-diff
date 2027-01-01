@@ -22,12 +22,10 @@ src/
     main/
         dune
         *.ml
-        *.mli
 test/
     unit/
         dune
         *.ml
-        *.mli
     end_to_end/
         dune
         *.ml
