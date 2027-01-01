@@ -21,7 +21,7 @@ jobs:
           ocaml-compiler: "5.3"
 
       - name: pin-the-diff-engine
-        run: opam pin add --yes --no-action wikeddiff https://github.com/bartmichels/wikeddiff-ocaml.git
+        run: opam pin add --yes --no-action wikeddiff https://github.com/bartmichels/wikeddiff-ocaml.git#v1.0.0
 
       - name: install-dependencies
         run: opam install --yes dune brr xmlm wikeddiff
