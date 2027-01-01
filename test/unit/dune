@@ -1,5 +1,7 @@
 (test
  (name run_unit_tests)
- (modules run_unit_tests hexadecimal lexer_oracle token_store_test)
+ (modules run_unit_tests hexadecimal lexer_oracle diff_oracle token_store_test)
  (libraries alcotest document_text diff_engine)
- (deps %{project_root}/test/fixtures/lexer_oracle.txt))
+ (deps
+  %{project_root}/test/fixtures/lexer_oracle.txt
+  %{project_root}/test/fixtures/diff_oracle.txt))

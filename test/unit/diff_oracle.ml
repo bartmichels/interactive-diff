@@ -72,17 +72,37 @@ let read_oracle_cases () =
   close_in channel;
   List.rev !cases
 
-let oracle_cases = lazy (read_oracle_cases ())
+let oracle_cases = read_oracle_cases ()
 let describe_case case = Printf.sprintf "old=%S new=%S" case.old_text case.new_text
 
-let check_variant ~detail_level ~scope ~block_minimum_length () =
-  let matches_variant case =
-    let settings = case.settings in
-    settings.Diff_engine.Diff_settings.detail_level = detail_level
-    && settings.Diff_engine.Diff_settings.scope = scope
-    && settings.Diff_engine.Diff_settings.block_minimum_length = block_minimum_length
+let describe_variant (settings : Diff_engine.Diff_settings.t) =
+  let detail_level =
+    match settings.detail_level with
+    | Diff_engine.Diff_settings.Character -> "character detail"
+    | Diff_engine.Diff_settings.Word -> "word detail"
   in
-  let selected = List.filter matches_variant (Lazy.force oracle_cases) in
+  let scope =
+    match settings.scope with
+    | Diff_engine.Diff_settings.Whole_document -> "over the whole document"
+    | Diff_engine.Diff_settings.Changed_sections -> "over changed sections only"
+  in
+  Printf.sprintf "%s %s with block minimum length %d" detail_level scope
+    settings.block_minimum_length
+
+let same_variant (left : Diff_engine.Diff_settings.t) (right : Diff_engine.Diff_settings.t) =
+  left.detail_level = right.detail_level
+  && left.scope = right.scope
+  && left.block_minimum_length = right.block_minimum_length
+
+let distinct_variants =
+  List.fold_left
+    (fun collected case ->
+      if List.exists (same_variant case.settings) collected then collected
+      else collected @ [ case.settings ])
+    [] oracle_cases
+
+let check_variant variant () =
+  let selected = List.filter (fun case -> same_variant case.settings variant) oracle_cases in
   Alcotest.(check bool) "the oracle covers this variant" true (selected <> []);
   List.iter
     (fun case ->
@@ -94,21 +114,6 @@ let check_variant ~detail_level ~scope ~block_minimum_length () =
     selected
 
 let tests =
-  [
-    ( "character detail over the whole document",
-      `Quick,
-      check_variant ~detail_level:Diff_engine.Diff_settings.Character
-        ~scope:Diff_engine.Diff_settings.Whole_document ~block_minimum_length:3 );
-    ( "word detail over the whole document",
-      `Quick,
-      check_variant ~detail_level:Diff_engine.Diff_settings.Word
-        ~scope:Diff_engine.Diff_settings.Whole_document ~block_minimum_length:3 );
-    ( "character detail over changed sections only",
-      `Quick,
-      check_variant ~detail_level:Diff_engine.Diff_settings.Character
-        ~scope:Diff_engine.Diff_settings.Changed_sections ~block_minimum_length:3 );
-    ( "character detail with the lowest block minimum length",
-      `Quick,
-      check_variant ~detail_level:Diff_engine.Diff_settings.Character
-        ~scope:Diff_engine.Diff_settings.Whole_document ~block_minimum_length:1 );
-  ]
+  List.map
+    (fun variant -> (describe_variant variant, `Quick, check_variant variant))
+    distinct_variants

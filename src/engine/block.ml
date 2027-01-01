@@ -13,7 +13,7 @@ type t = {
   mutable kind : kind;
   mutable section : int option;
   mutable group : int option;
-  mutable fixed : bool;
+  mutable fixed : bool option;
   mutable moved : int option;
   mutable text : string;
 }

@@ -50,64 +50,26 @@ let empty_difference_message = "(No difference)"
 let block_left_symbol = "◀"
 let block_right_symbol = "▶"
 
-let replace_all ~old_string ~new_string source =
-  let old_length = String.length old_string in
-  if old_length = 0 then source
-  else
-    let result = Buffer.create (String.length source) in
-    let rec loop position =
-      if position >= String.length source then ()
-      else if
-        position + old_length <= String.length source
-        && String.sub source position old_length = old_string
-      then (
-        Buffer.add_string result new_string;
-        loop (position + old_length))
-      else (
-        Buffer.add_char result source.[position];
-        loop (position + 1))
-    in
-    loop 0;
-    Buffer.contents result
-
-let replace_first ~old_string ~new_string source =
-  let old_length = String.length old_string in
-  if old_length = 0 then source
-  else
-    let rec find_position position =
-      if position + old_length > String.length source then None
-      else if String.sub source position old_length = old_string then Some position
-      else find_position (position + 1)
-    in
-    match find_position 0 with
-    | None -> source
-    | Some position ->
-        let before_part = String.sub source 0 position in
-        let after_part =
-          String.sub source (position + old_length) (String.length source - position - old_length)
-        in
-        before_part ^ new_string ^ after_part
-
 let block_start ~colored ~number ~title =
   let template = if colored then block_colored_start_template else block_start_template in
   let number_string = string_of_int number in
-  let with_number = replace_all ~old_string:"{number}" ~new_string:number_string template in
-  let with_nounicode = replace_all ~old_string:"{nounicode}" ~new_string:"" with_number in
+  let with_number = Substring.replace_all ~needle:"{number}" ~replacement:number_string template in
+  let with_nounicode = Substring.replace_all ~needle:"{nounicode}" ~replacement:"" with_number in
   let shortened_title = Html_text.shorten_title title in
-  replace_first ~old_string:"{title}" ~new_string:shortened_title with_nounicode
+  Substring.replace_first ~needle:"{title}" ~replacement:shortened_title with_nounicode
 
 let mark_left ~colored ~number ~title =
   let template = if colored then mark_left_colored_template else mark_left_template in
   let number_string = string_of_int number in
-  let with_number = replace_all ~old_string:"{number}" ~new_string:number_string template in
-  let with_nounicode = replace_all ~old_string:"{nounicode}" ~new_string:"" with_number in
+  let with_number = Substring.replace_all ~needle:"{number}" ~replacement:number_string template in
+  let with_nounicode = Substring.replace_all ~needle:"{nounicode}" ~replacement:"" with_number in
   let shortened_title = Html_text.shorten_title title in
-  replace_first ~old_string:"{title}" ~new_string:shortened_title with_nounicode
+  Substring.replace_first ~needle:"{title}" ~replacement:shortened_title with_nounicode
 
 let mark_right ~colored ~number ~title =
   let template = if colored then mark_right_colored_template else mark_right_template in
   let number_string = string_of_int number in
-  let with_number = replace_all ~old_string:"{number}" ~new_string:number_string template in
-  let with_nounicode = replace_all ~old_string:"{nounicode}" ~new_string:"" with_number in
+  let with_number = Substring.replace_all ~needle:"{number}" ~replacement:number_string template in
+  let with_nounicode = Substring.replace_all ~needle:"{nounicode}" ~replacement:"" with_number in
   let shortened_title = Html_text.shorten_title title in
-  replace_first ~old_string:"{title}" ~new_string:shortened_title with_nounicode
+  Substring.replace_first ~needle:"{title}" ~replacement:shortened_title with_nounicode

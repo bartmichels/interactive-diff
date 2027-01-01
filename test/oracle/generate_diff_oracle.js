@@ -39,7 +39,7 @@ function diffHtml(settings, oldText, newText) {
     blockMinLength: settings.blockMinLength,
   };
   const markup = new sandbox.WikEdDiff().diff(oldText, newText);
-  return markup.replace(/ onmouseover="[^"]*"/g, '');
+  return markup.replace(/onmouseover="[^"]*"/g, '');
 }
 
 let randomState = 0x51f3a7d;
@@ -124,15 +124,58 @@ const handwrittenPairs = [
   ['a b c d e f g h i j', 'j i h g f e d c b a'],
 ];
 
+const fillerLine =
+  'the quick brown fox jumps over the lazy dog and keeps running along the river bank ';
+
+function filler(lineCount) {
+  let text = '';
+  for (let line = 0; line < lineCount; line += 1) {
+    text += fillerLine + 'line ' + line + '\n';
+  }
+  return text;
+}
+
+const longPairs = [
+  ['start\n' + filler(30) + 'end\n', 'START\n' + filler(30) + 'end\n'],
+  ['start\n' + filler(30) + 'end\n', 'start\n' + filler(30) + 'END\n'],
+  [
+    'start\n' + filler(20) + 'middle\n' + filler(20) + 'end\n',
+    'start\n' + filler(20) + 'MIDDLE\n' + filler(20) + 'end\n',
+  ],
+  [
+    '== first heading ==\n' + filler(15) + '== second heading ==\n' + filler(15),
+    'tail\n== first heading ==\n' + filler(15) + '== second heading ==\n' + filler(15),
+  ],
+  [
+    'opening \n\n' + filler(15) + ' \n\nclosing\n',
+    'OPENING \n\n' + filler(15) + ' \n\nCLOSING\n',
+  ],
+  [fillerLine.repeat(30), 'x ' + fillerLine.repeat(30)],
+  [fillerLine.repeat(30), fillerLine.repeat(30) + ' x'],
+  [
+    'a' + ' '.repeat(700) + 'b' + ' '.repeat(700) + 'c',
+    'A' + ' '.repeat(700) + 'b' + ' '.repeat(700) + 'c',
+  ],
+  ['{|\n' + filler(15) + '|}\n' + filler(15), 'tail\n{|\n' + filler(15) + '|}\n' + filler(15)],
+  ['caf\u00e9 ' + filler(20) + 'na\u00efve\n', 'cafe ' + filler(20) + 'naive\n'],
+];
+
 const settingsVariants = [
   { charDiff: true, fullDiff: true, blockMinLength: 3 },
   { charDiff: false, fullDiff: true, blockMinLength: 3 },
   { charDiff: true, fullDiff: false, blockMinLength: 3 },
+  { charDiff: false, fullDiff: false, blockMinLength: 3 },
   { charDiff: true, fullDiff: true, blockMinLength: 1 },
+  { charDiff: true, fullDiff: false, blockMinLength: 1 },
 ];
 
 const cases = [];
 for (const [oldText, newText] of handwrittenPairs) {
+  for (const settings of settingsVariants) {
+    cases.push({ settings, oldText, newText });
+  }
+}
+for (const [oldText, newText] of longPairs) {
   for (const settings of settingsVariants) {
     cases.push({ settings, oldText, newText });
   }

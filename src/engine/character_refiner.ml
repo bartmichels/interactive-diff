@@ -81,59 +81,64 @@ let split_refine_characters ~new_text ~old_text =
        = String.length whole - String.length last_part
   in
 
-  let identical_prefix_length ~new_token_text ~old_token_text ~shorter_length =
+  let identical_prefix_length ~new_view ~old_view ~shorter_length =
     let rec count offset =
       if offset >= shorter_length then offset
-      else if not (Char.equal new_token_text.[offset] old_token_text.[offset]) then offset
+      else if Utf16_view.codepoint_at new_view offset <> Utf16_view.codepoint_at old_view offset then
+        offset
       else count (offset + 1)
     in
     count 0
   in
 
-  let identical_suffix_length ~new_token_text ~old_token_text ~shorter_length =
-    let new_length = String.length new_token_text in
-    let old_length = String.length old_token_text in
+  let identical_suffix_length ~new_view ~old_view ~shorter_length =
+    let new_length = Utf16_view.length new_view in
+    let old_length = Utf16_view.length old_view in
     let rec count offset =
       if offset >= shorter_length then offset
       else if
-        not
-          (Char.equal
-             new_token_text.[new_length - 1 - offset]
-             old_token_text.[old_length - 1 - offset])
+        Utf16_view.codepoint_at new_view (new_length - 1 - offset)
+        <> Utf16_view.codepoint_at old_view (old_length - 1 - offset)
       then offset
       else count (offset + 1)
     in
     count 0
   in
 
-  let identical_character_count ~shorter_token_text ~longer_token_text =
-    let shorter_length = String.length shorter_token_text in
+  let identical_code_unit_count ~shorter_view ~longer_view =
+    let shorter_length = Utf16_view.length shorter_view in
     let rec count offset accumulated =
       if offset >= shorter_length then accumulated
-      else if Char.equal shorter_token_text.[offset] longer_token_text.[offset] then
-        count (offset + 1) (accumulated + 1)
+      else if
+        Utf16_view.codepoint_at shorter_view offset = Utf16_view.codepoint_at longer_view offset
+      then count (offset + 1) (accumulated + 1)
       else count (offset + 1) accumulated
     in
     count 0 0
   in
 
   let tokens_are_too_different ~new_token_text ~old_token_text =
-    let new_length = String.length new_token_text in
-    let old_length = String.length old_token_text in
+    let new_view = Utf16_view.of_string new_token_text in
+    let old_view = Utf16_view.of_string old_token_text in
+    let new_length = Utf16_view.length new_view in
+    let old_length = Utf16_view.length old_view in
+    let shorter_view, longer_view =
+      if new_length < old_length then (new_view, old_view) else (old_view, new_view)
+    in
     let shorter_token_text, longer_token_text =
       if new_length < old_length then (new_token_text, old_token_text)
       else (old_token_text, new_token_text)
     in
-    let shorter_length = String.length shorter_token_text in
+    let shorter_length = Utf16_view.length shorter_view in
     if new_length <> old_length then
-      let prefix_length = identical_prefix_length ~new_token_text ~old_token_text ~shorter_length in
-      let suffix_length = identical_suffix_length ~new_token_text ~old_token_text ~shorter_length in
+      let prefix_length = identical_prefix_length ~new_view ~old_view ~shorter_length in
+      let suffix_length = identical_suffix_length ~new_view ~old_view ~shorter_length in
       prefix_length + suffix_length <> shorter_length
       && Substring.index_of ~haystack:longer_token_text ~needle:shorter_token_text = -1
       && float_of_int prefix_length < float_of_int shorter_length /. 2.
       && float_of_int suffix_length < float_of_int shorter_length /. 2.
     else if not (String.equal new_token_text old_token_text) then
-      float_of_int (identical_character_count ~shorter_token_text ~longer_token_text)
+      float_of_int (identical_code_unit_count ~shorter_view ~longer_view)
       /. float_of_int shorter_length
       < 0.49
     else false

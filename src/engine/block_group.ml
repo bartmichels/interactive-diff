@@ -6,7 +6,7 @@ type t = {
   mutable maximum_words : int;
   mutable words : int;
   mutable characters : int;
-  mutable fixed : bool;
+  mutable fixed : bool option;
   mutable moved_from : int option;
   mutable color : int option;
 }

@@ -120,4 +120,5 @@ let () =
       ("character classes", character_class_tests);
       ("token store", Token_store_test.tests);
       ("lexers against the javascript oracle", Lexer_oracle.tests);
+      ("the diff engine against the javascript oracle", Diff_oracle.tests);
     ]
