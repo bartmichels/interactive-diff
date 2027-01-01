@@ -56,28 +56,24 @@ let longest_increasing_subsequence values =
 
 let duplicated_text_marker = -1
 
-let text_of (line : Text_positions.sync_line) = Jstr.to_string line.text
-
-let unique_line_index_by_text lines =
-  let index_by_text = Hashtbl.create (Array.length lines * 2) in
+let unique_line_index_by_text texts =
+  let index_by_text = Hashtbl.create (Array.length texts * 2) in
   Array.iteri
-    (fun index line ->
-      let key = text_of line in
+    (fun index key ->
       match Hashtbl.find_opt index_by_text key with
       | None -> Hashtbl.replace index_by_text key index
       | Some _ -> Hashtbl.replace index_by_text key duplicated_text_marker)
-    lines;
+    texts;
   index_by_text
 
-let match_edited_lines ~new_lines ~old_lines ~new_start ~new_end ~old_start ~old_end ~collected =
+let match_edited_lines ~new_words ~old_words ~new_start ~new_end ~old_start ~old_end ~collected =
   let old_cursor = ref old_start in
   for new_index = new_start to new_end - 1 do
     let best_index = ref (-1) in
     let best_score = ref minimum_sync_line_similarity in
     for old_index = !old_cursor to old_end - 1 do
       let score =
-        Text_similarity.word_overlap_ratio (text_of new_lines.(new_index))
-          (text_of old_lines.(old_index))
+        Text_similarity.word_overlap_ratio_of_words new_words.(new_index) old_words.(old_index)
       in
       if score > !best_score then (
         best_score := score;
@@ -88,20 +84,19 @@ let match_edited_lines ~new_lines ~old_lines ~new_start ~new_end ~old_start ~old
       old_cursor := !best_index + 1)
   done
 
-let match_lines_in_order ~new_lines ~old_lines =
-  let unique_old = unique_line_index_by_text old_lines in
-  let unique_new = unique_line_index_by_text new_lines in
+let match_lines_in_order ~new_texts ~old_texts ~new_words ~old_words =
+  let unique_old = unique_line_index_by_text old_texts in
+  let unique_new = unique_line_index_by_text new_texts in
   let identical = Dynarray.create () in
   Array.iteri
-    (fun new_index line ->
-      let key = text_of line in
+    (fun new_index key ->
       if Hashtbl.find_opt unique_new key = Some new_index then
         match Hashtbl.find_opt unique_old key with
         | None -> ()
         | Some old_index ->
           if old_index <> duplicated_text_marker then
             Dynarray.add_last identical { new_index; old_index })
-    new_lines;
+    new_texts;
   let identical = Dynarray.to_array identical in
   let ordered =
     List.map
@@ -112,16 +107,16 @@ let match_lines_in_order ~new_lines ~old_lines =
   let previous_new_index = ref (-1) in
   let previous_old_index = ref (-1) in
   let beyond_last_line =
-    { new_index = Array.length new_lines; old_index = Array.length old_lines }
+    { new_index = Array.length new_texts; old_index = Array.length old_texts }
   in
   List.iter
     (fun anchor ->
-      match_edited_lines ~new_lines ~old_lines
+      match_edited_lines ~new_words ~old_words
         ~new_start:(!previous_new_index + 1)
         ~new_end:anchor.new_index
         ~old_start:(!previous_old_index + 1)
         ~old_end:anchor.old_index ~collected:pairs;
-      if anchor.new_index < Array.length new_lines then Dynarray.add_last pairs anchor;
+      if anchor.new_index < Array.length new_texts then Dynarray.add_last pairs anchor;
       previous_new_index := anchor.new_index;
       previous_old_index := anchor.old_index)
     (ordered @ [ beyond_last_line ]);
@@ -141,6 +136,10 @@ let build_pane_line_pairs (elements : Page_elements.t) =
     pane_line_pairs_are_current := true;
     let new_lines = Array.of_list (Text_positions.collect_sync_lines ~root:new_pane) in
     let old_lines = Array.of_list (Text_positions.collect_sync_lines ~root:old_pane) in
+    let new_texts = Array.map (fun (line : Text_positions.sync_line) -> line.text) new_lines in
+    let old_texts = Array.map (fun (line : Text_positions.sync_line) -> line.text) old_lines in
+    let new_words = Array.map Text_similarity.words_of new_texts in
+    let old_words = Array.map Text_similarity.words_of old_texts in
     pane_line_pairs :=
       Array.of_list
         (List.map
@@ -149,7 +148,7 @@ let build_pane_line_pairs (elements : Page_elements.t) =
                new_offset = line_top_within_pane new_pane new_lines.(pair.new_index);
                old_offset = line_top_within_pane old_pane old_lines.(pair.old_index);
              })
-           (match_lines_in_order ~new_lines ~old_lines)))
+           (match_lines_in_order ~new_texts ~old_texts ~new_words ~old_words)))
 
 let ensure_pane_line_pairs elements =
   if Array.length !pane_line_pairs > 0 || !pane_line_pairs_are_current then ()
@@ -222,27 +221,6 @@ let follow_with_synchronised_scroll (elements : Page_elements.t) source_pane ~an
       Dom_extras.scroll_to_top target_pane ~top:clamped
         ~smooth:(Motion.scrolling_should_be_smooth ())
     else Dom_extras.set_scroll_top target_pane clamped)
-
-let position_indicator (elements : Page_elements.t) =
-  if Brr.El.class' (Jstr.v "is-hidden") elements.panes then ()
-  else (
-    let panes_rectangle = Dom_extras.bounding_rectangle elements.panes in
-    let visible_top = Float.max panes_rectangle.Dom_extras.top 0. in
-    let visible_bottom =
-      Float.min panes_rectangle.Dom_extras.bottom (Dom_extras.window_inner_height ())
-    in
-    if visible_bottom <= visible_top then ()
-    else (
-      let centre_within_panes =
-        ((visible_top +. visible_bottom) /. 2.) -. panes_rectangle.Dom_extras.top
-      in
-      let indicator_top =
-        Javascript_math.round
-          (centre_within_panes -. (Dom_extras.offset_height elements.pane_link /. 2.))
-      in
-      Brr.El.set_inline_style Brr.El.Style.top
-        (Jstr.v (string_of_int (int_of_float indicator_top) ^ "px"))
-        elements.pane_link))
 
 let refresh_indicator (elements : Page_elements.t) =
   let linked = Ui_state.scroll_sync_is_enabled () in

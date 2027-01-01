@@ -4,7 +4,7 @@ type position = { node : Brr.El.t; offset : int }
 
 type collected = { normalized : Jstr.t; positions : position array }
 
-type sync_line = { text : Jstr.t; start_position : position; end_position : position }
+type sync_line = { text : string; start_position : position; end_position : position }
 
 let is_whitespace_code_unit code_unit =
   Jstr.is_empty (Jstr.trim code_unit)
@@ -103,78 +103,91 @@ let locate_phrase ~root ~phrase =
       Brr.Range.set_end range position.node end_offset;
       Some range
 
+let is_ascii_whitespace character =
+  (character >= '\t' && character <= '\r') || Char.equal character ' '
+
 let collect_sync_lines ~root =
-  let accumulated_text = Dynarray.create () in
+  let collapsed_text = Buffer.create 256 in
+  let collapsed_code_unit_count = ref 0 in
+  let inside_whitespace_run = ref false in
   let start_position = ref None in
   let end_position = ref None in
   let touches_moved_block = ref false in
   let finished_lines = Dynarray.create () in
 
+  let trim_surrounding_spaces text =
+    let length = String.length text in
+    let start = if length > 0 && Char.equal text.[0] ' ' then 1 else 0 in
+    let stop = if length > start && Char.equal text.[length - 1] ' ' then length - 1 else length in
+    (String.sub text start (stop - start), length - (stop - start))
+  in
+
   let finish_line () =
-    let accumulated_code_units = Dynarray.to_list accumulated_text in
-    let parts = ref [] in
-    let in_whitespace_run = ref false in
-
-    List.iter (fun code_unit ->
-      if is_whitespace_code_unit code_unit then (
-        if not !in_whitespace_run then (
-          parts := Jstr.sp :: !parts;
-          in_whitespace_run := true
-        )
-      ) else (
-        parts := code_unit :: !parts;
-        in_whitespace_run := false
-      )
-    ) accumulated_code_units;
-
-    let collapsed = Jstr.concat (List.rev !parts) in
-    let trimmed = Jstr.trim collapsed in
-
+    let trimmed, trimmed_away = trim_surrounding_spaces (Buffer.contents collapsed_text) in
     if
-      Jstr.length trimmed >= minimum_sync_line_length
-      && Option.is_some !start_position
+      !collapsed_code_unit_count - trimmed_away >= minimum_sync_line_length
       && not !touches_moved_block
     then (
       match (!start_position, !end_position) with
-      | (Some start_pos, Some end_pos) ->
-          let line = {
-            text = trimmed;
-            start_position = start_pos;
-            end_position = end_pos;
-          } in
-          Dynarray.add_last finished_lines line
-      | _ -> ()
-    );
-
-    Dynarray.clear accumulated_text;
+      | Some line_start, Some line_end ->
+        Dynarray.add_last finished_lines
+          { text = trimmed; start_position = line_start; end_position = line_end }
+      | _ -> ());
+    Buffer.clear collapsed_text;
+    collapsed_code_unit_count := 0;
+    inside_whitespace_run := false;
     start_position := None;
     end_position := None;
     touches_moved_block := false
   in
 
-  fold_visible_text_nodes ~root ~f:(fun node ->
-    let text = Brr.El.txt_text node in
-    let parent = Brr.El.parent node in
-    let inside_moved_block = match parent with
-      | None -> false
-      | Some parent_element -> Option.is_some (Dom_extras.closest parent_element "[data-move]")
-    in
+  let record_visible_character node offset =
+    if Option.is_none !start_position then start_position := Some { node; offset };
+    end_position := Some { node; offset }
+  in
 
-    let text_length = Jstr.length text in
-    for offset = 0 to text_length - 1 do
-      let code_unit = Jstr.get_jstr text offset in
-      if Jstr.equal code_unit (Jstr.v "\n") then
-        finish_line ()
-      else (
-        if inside_moved_block then touches_moved_block := true;
-        if not (is_whitespace_code_unit code_unit) then (
-          if Option.is_none !start_position then start_position := Some { node; offset };
-          end_position := Some { node; offset }
-        );
-        Dynarray.add_last accumulated_text code_unit
-      )
-    done
-  );
+  let append_space () =
+    if not !inside_whitespace_run then (
+      Buffer.add_char collapsed_text ' ';
+      incr collapsed_code_unit_count;
+      inside_whitespace_run := true)
+  in
+
+  fold_visible_text_nodes ~root ~f:(fun node ->
+      let text = Brr.El.txt_text node in
+      let inside_moved_block =
+        match Brr.El.parent node with
+        | None -> false
+        | Some parent_element -> Option.is_some (Dom_extras.closest parent_element "[data-move]")
+      in
+      let code_unit_count = Jstr.length text in
+      let utf8 = Jstr.to_string text in
+      if String.length utf8 = code_unit_count then
+        String.iteri
+          (fun offset character ->
+            if Char.equal character '\n' then finish_line ()
+            else (
+              if inside_moved_block then touches_moved_block := true;
+              if is_ascii_whitespace character then append_space ()
+              else (
+                record_visible_character node offset;
+                Buffer.add_char collapsed_text character;
+                incr collapsed_code_unit_count;
+                inside_whitespace_run := false)))
+          utf8
+      else
+        for offset = 0 to code_unit_count - 1 do
+          let code_unit = Jstr.get_jstr text offset in
+          if Jstr.equal code_unit (Jstr.v "\n") then finish_line ()
+          else (
+            if inside_moved_block then touches_moved_block := true;
+            if is_whitespace_code_unit code_unit then append_space ()
+            else (
+              record_visible_character node offset;
+              Buffer.add_string collapsed_text (Jstr.to_string code_unit);
+              collapsed_code_unit_count := !collapsed_code_unit_count + Jstr.length code_unit;
+              inside_whitespace_run := false))
+        done);
 
   finish_line ();
   Dynarray.to_list finished_lines

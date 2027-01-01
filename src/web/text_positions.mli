@@ -2,7 +2,7 @@ type position = { node : Brr.El.t; offset : int }
 
 type collected = { normalized : Jstr.t; positions : position array }
 
-type sync_line = { text : Jstr.t; start_position : position; end_position : position }
+type sync_line = { text : string; start_position : position; end_position : position }
 
 val is_whitespace_code_unit : Jstr.t -> bool
 val collect : root:Brr.El.t -> collected

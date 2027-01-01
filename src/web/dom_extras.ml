@@ -141,9 +141,6 @@ let event_target_element event = El.of_jv (Ev.target_to_jv (Ev.target event))
 let event_related_target_element event =
   Jv.to_option El.of_jv (Jv.get (Ev.to_jv event) "relatedTarget")
 
-let transition_property_name event =
-  Jstr.to_string (Jv.Jstr.get (Ev.to_jv event) "propertyName")
-
 let first_dropped_file event =
   match Jv.find (Ev.to_jv event) "dataTransfer" with
   | None -> None

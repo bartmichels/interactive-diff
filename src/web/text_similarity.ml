@@ -58,9 +58,9 @@ let letter_and_digit_runs text =
   scan 0;
   List.rev !runs
 
-let word_overlap_ratio first_text second_text =
-  let first_words = letter_and_digit_runs first_text in
-  let second_words = letter_and_digit_runs second_text in
+let words_of text = letter_and_digit_runs text
+
+let word_overlap_ratio_of_words first_words second_words =
   let first_count = List.length first_words in
   let second_count = List.length second_words in
   if first_count = 0 || second_count = 0 then 0.
@@ -94,3 +94,6 @@ let common_prefix_length first second =
     else index
   in
   count 0
+
+let word_overlap_ratio first_text second_text =
+  word_overlap_ratio_of_words (words_of first_text) (words_of second_text)

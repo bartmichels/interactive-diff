@@ -32,7 +32,6 @@ val offset_height : Brr.El.t -> float
 val first_element_child : Brr.El.t -> Brr.El.t option
 val event_target_element : 'a Brr.Ev.t -> Brr.El.t
 val event_related_target_element : 'a Brr.Ev.t -> Brr.El.t option
-val transition_property_name : 'a Brr.Ev.t -> string
 val first_dropped_file : 'a Brr.Ev.t -> Brr.File.t option
 val all_by_selector : root:Brr.El.t -> Jstr.t -> Brr.El.t list
 val select_value : Brr.El.t -> string

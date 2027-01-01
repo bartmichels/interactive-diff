@@ -274,9 +274,7 @@ let compare_when_ready elements =
                     ~block_minimum_length
                 else render_unified_comparison elements ~new_entry ~markup ~block_minimum_length;
                 Ui_state.set_comparison_is_rendered true;
-                if split_view then (
-                  Scroll_sync.build_pane_line_pairs elements;
-                  Scroll_sync.position_indicator elements);
+                if split_view then Scroll_sync.build_pane_line_pairs elements;
                 Reading_anchor.restore elements reading_anchor;
                 Url_state.write elements;
                 finish_comparison elements;
@@ -437,23 +435,6 @@ let wire_unified_scrolling (elements : Page_elements.t) =
              Chrome.update_reveal_from_scroll elements.diff_output)
        (El.as_target elements.diff_output))
 
-let transitionend = Ev.Type.void (Jstr.v "transitionend")
-
-let wire_stage_transitions (elements : Page_elements.t) =
-  ignore
-    (Ev.listen transitionend
-       (fun event ->
-         match Dom_extras.transition_property_name event with
-         | "height" | "grid-template-rows" -> Scroll_sync.position_indicator elements
-         | _ -> ())
-       (El.as_target elements.stage))
-
-let wire_window_resize elements =
-  ignore
-    (Ev.listen Ev.resize
-       (fun _ -> Scroll_sync.position_indicator elements)
-       (Window.as_target G.window))
-
 let wire_pane_pointer_tracking (elements : Page_elements.t) =
   List.iter
     (fun pane ->
@@ -577,8 +558,6 @@ let start () =
   wire_sensitivity_control elements;
   wire_scroll_sync_indicator elements;
   wire_unified_scrolling elements;
-  wire_stage_transitions elements;
-  wire_window_resize elements;
   wire_pane_pointer_tracking elements;
   wire_move_navigation elements;
   Url_state.apply elements ~refresh_scroll_sync_indicator:(fun () ->
