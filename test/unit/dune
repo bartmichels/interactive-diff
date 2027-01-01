@@ -1,0 +1,4 @@
+(test
+ (name run_unit_tests)
+ (modules run_unit_tests)
+ (libraries alcotest document_text))

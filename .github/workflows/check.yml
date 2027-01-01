@@ -16,4 +16,28 @@ jobs:
       - name: forbid-comments
         uses: bartmichels/no-comment@9210d1b5dc956a34a5397c9edc40fe05c68f9b03 # v0.0.3
         with:
-          allow: src/wikeddiff.js compare-documents.html
+          allow: test/end_to_end/node_require.js
+
+      - uses: ocaml/setup-ocaml@ff66428f72b64472e749b22e0ad4dded4b2ddca6 # v3.9.1
+        with:
+          ocaml-compiler: "5.3"
+
+      - name: pin-the-diff-engine
+        run: opam pin add --yes --no-action wikeddiff https://github.com/bartmichels/wikeddiff-ocaml.git#v1.0.0
+
+      - name: install-dependencies
+        run: opam install --yes dune brr xmlm alcotest wikeddiff
+
+      - name: build
+        run: opam exec -- dune build @all
+
+      - name: unit-test
+        run: opam exec -- dune runtest
+
+      - name: install-the-browser
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: end-to-end-test
+        run: opam exec -- dune build @end_to_end

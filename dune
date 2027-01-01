@@ -1,0 +1,19 @@
+(env
+ (dev
+  (flags
+   (:standard
+    -w
+    +a-4-40-41-42
+    -warn-error
+    +a
+    -strict-sequence
+    -strict-formats
+    -short-paths
+    -principal)))
+ (release
+  (flags
+   (:standard -w +a-4-40-41-42 -warn-error -a))
+  (js_of_ocaml
+   (compilation_mode whole_program)
+   (flags
+    (:standard --opt 3)))))
