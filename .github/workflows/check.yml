@@ -16,4 +16,4 @@ jobs:
       - name: forbid-comments
         uses: bartmichels/no-comment@9210d1b5dc956a34a5397c9edc40fe05c68f9b03 # v0.0.3
         with:
-          allow: src/wikeddiff.js compare-documents.html
+          allow: test/end_to_end/node_require.js

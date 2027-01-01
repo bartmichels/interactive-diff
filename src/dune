@@ -1,0 +1,13 @@
+(rule
+ (target compare-documents.html)
+ (deps head.html body.html main/compare_documents.bc.js)
+ (action
+  (with-stdout-to
+   compare-documents.html
+   (progn
+    (cat head.html)
+    (echo "\n")
+    (cat body.html)
+    (echo "\n<script>\n")
+    (cat main/compare_documents.bc.js)
+    (echo "\n</script>\n")))))

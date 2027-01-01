@@ -4,6 +4,8 @@
 LICENSE
 README.md
 build.py
+package.json
+package-lock.json
 dune
 dune-project
 src/
@@ -35,6 +37,7 @@ test/
         dune
         *.ml
         *.mli
+        *.js
     oracle/
         *.js
     fixtures/

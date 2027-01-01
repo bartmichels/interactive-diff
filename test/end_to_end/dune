@@ -1,0 +1,15 @@
+(executable
+ (name run_end_to_end_tests)
+ (modes js)
+ (modules run_end_to_end_tests node_runtime playwright step scenario page_scenarios)
+ (libraries brr)
+ (js_of_ocaml
+  (javascript_files node_require.js)))
+
+(rule
+ (alias end_to_end)
+ (deps
+  (:runner run_end_to_end_tests.bc.js)
+  (:page %{project_root}/src/compare-documents.html))
+ (action
+  (run node %{runner} %{page})))
